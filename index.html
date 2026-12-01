@@ -79,6 +79,8 @@ small{color:#889}
  <input type="text" id="uname" placeholder="যেমন: আকিবুর">
  <label>আমার মনে রাখা তথ্য (প্রতি লাইনে একটি; নাম ও নম্বর যোগ করতে পারেন)</label>
  <textarea id="mem" placeholder="রাহিম: 01712345678"></textarea>
+ <label>মায়ার কণ্ঠ (Gemini)</label>
+ <select id="voice"><option>Leda</option><option>Zephyr</option><option>Aoede</option><option>Kore</option><option>Callirrhoe</option></select>
  <label><input type="checkbox" id="speak" checked> উত্তর কথায় শোনাও</label>
  <label><input type="checkbox" id="wake" checked> হ্যান্ডস-ফ্রিতে শুধু নাম ধরে ডাকলে সাড়া দাও ("মায়া")</label>
  <div class="b"><button class="g" id="clr">চ্যাট মুছুন</button><button id="save">সেভ</button></div>
@@ -91,9 +93,10 @@ const MODELS=['gemini-flash-lite-latest','gemini-3.5-flash-lite','gemini-flash-l
 let stick=null;
 // ---- one place to rename the assistant (also change <title>, apple-mobile-web-app-title, manifest.webmanifest, icon)
 const APP_NAME='Maya';
-const VOICE='Leda';
+const VOICES=['Leda','Zephyr','Aoede','Kore','Callirrhoe'];
+function curVoice(){const v=LS.get('voice','Leda');return VOICES.includes(v)?v:'Leda'}
 const VOICE_STYLE='Say this in a cheerful, bright, sweet, youthful voice of a young woman in her early twenties, at a lively natural pace, in clear natural Bangla: ';
-const TTS_MODELS=['gemini-2.5-flash-preview-tts','gemini-3.8-flash-tts'];
+const TTS_MODELS=['gemini-2.5-flash-preview-tts'];
 const API='https://generativelanguage.googleapis.com/v1beta/models/';
 let history=LS.get('hist',[]);      // Gemini contents
 let busy=false;
@@ -366,7 +369,7 @@ function splitSent(t){
  return out;
 }
 async function ttsClip(s){
- const r=await gen({contents:[{parts:[{text:VOICE_STYLE+s}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}},TTS_MODELS,1);
+ const r=await gen({contents:[{parts:[{text:VOICE_STYLE+s}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:curVoice()}}}}},TTS_MODELS,1);
  const d=r.candidates?.[0]?.content?.parts?.find(p=>p.inlineData)?.inlineData;
  if(!d)throw new Error('no audio');
  const blob=/wav|wave/.test(d.mimeType)?b64blob(d.data,'audio/wav'):pcmWav(b64bytes(d.data),24000);
@@ -377,28 +380,35 @@ function playClip(url,id){
   player.onended=d;player.onpause=d;player.onerror=d;player.src=url;
   player.play().catch(d);setTimeout(d,60000)});
 }
+function pickPhoneVoice(){
+ const vs=speechSynthesis.getVoices();
+ const bn=vs.filter(v=>/^bn/i.test(v.lang)),hi=vs.filter(v=>/^hi/i.test(v.lang));
+ const fem=/piya|lekha|veena|kalpana|neha|priya|female|aditi|heera/i,male=/rishi|hemant|male|prabhat|ravi/i;
+ const pool=[...bn,...hi];
+ return pool.find(v=>fem.test(v.name))||pool.find(v=>!male.test(v.name))||pool[0]||null;
+}
 function phoneSpeak(s){
- return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(s);const vs=speechSynthesis.getVoices();
-  const v=vs.find(v=>/^bn/i.test(v.lang))||vs.find(v=>/^hi/i.test(v.lang));
+ return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(s);const v=pickPhoneVoice();
   if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0980-\u09FF]/.test(s)?'bn-BD':'en-US';
-  u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,30000)}catch(e){res()}});
+  u.pitch=1.15;u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,30000)}catch(e){res()}});
 }
 async function speak(text){
  if(!LS.get('speak',true))return;
  const id=++speakId;
  let sents=splitSent(text.replace(/[*_#`]/g,''));
  if(sents.join(' ').length>320)sents=sents.slice(0,2);
+ const full=sents.join(' ');
  isSpeaking=true;
  try{
-  let next=ttsClip(sents[0]).catch(()=>null);
-  for(let i=0;i<sents.length;i++){
-   const clip=await next;
-   if(id!==speakId)break;
-   if(i+1<sents.length)next=ttsClip(sents[i+1]).catch(()=>null);
-   setOrb('speaking');
-   if(clip)await playClip(clip,id);else await phoneSpeak(sents[i]);
-   if(id!==speakId)break;
+  // ONE voice per reply: one Gemini TTS call for the whole reply (retry), else the phone voice for the WHOLE reply. Never mixed.
+  let clip=null;
+  for(let t=0;t<3&&!clip;t++){
+   try{clip=await ttsClip(full)}catch(e){if(id!==speakId)return;await new Promise(r=>setTimeout(r,1200*(t+1)))}
   }
+  if(id!==speakId)return;
+  setOrb('speaking');
+  if(clip){status('কণ্ঠ: '+curVoice());await playClip(clip,id)}
+  else{status('কণ্ঠ: ফোনের ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(full)}
  }finally{if(id===speakId||!isSpeaking){isSpeaking=false}restOrb()}
 }
 function b64bytes(b){const s=atob(b);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
@@ -488,8 +498,8 @@ $('mic').onclick=()=>{
 $('end').onclick=stopHF;
 const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
 $('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};
-$('gear').onclick=()=>{$('key').value=LS.get('key','');$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('okey','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('wake').checked=LS.get('wake',true);$('set').showModal()};
-$('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('gkey',$('gkey').value.trim());LS.set('okey',$('okey').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);LS.set('wake',$('wake').checked);$('set').close()};
+$('gear').onclick=()=>{$('key').value=LS.get('key','');$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('okey','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('voice').value=curVoice();$('wake').checked=LS.get('wake',true);$('set').showModal()};
+$('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('gkey',$('gkey').value.trim());LS.set('okey',$('okey').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);LS.set('voice',$('voice').value);LS.set('wake',$('wake').checked);$('set').close()};
 $('clr').onclick=()=>{history=[];LS.set('hist',[]);$('log').innerHTML='';$('set').close();welcome()};
 function welcome(){
  add('a',LS.get('key','')?`আমি ${APP_NAME}। নিচের বড় বাটনে একবার ট্যাপ করুন, তারপর শুধু কথা বলুন। আমি নিজেই শুনব, উত্তর দেব, আবার শুনব। মিউট করতে বাটনে ট্যাপ করুন।`:'প্রথমে ⚙︎ সেটিংসে গিয়ে Gemini API key দিন (aistudio.google.com/apikey থেকে বিনামূল্যে পাওয়া যায়)।');

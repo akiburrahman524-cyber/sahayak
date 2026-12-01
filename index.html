@@ -88,7 +88,8 @@ const TOOLS=[{functionDeclarations:[
  {name:'add_calendar_event',description:'Create a calendar event file the user can add to Calendar. Times are local to the user.',parameters:{type:'object',properties:{title:{type:'string'},start:{type:'string',description:'Local time YYYY-MM-DDTHH:MM:SS'},end:{type:'string',description:'Local time YYYY-MM-DDTHH:MM:SS, optional (default 1 hour)'},notes:{type:'string'}},required:['title','start']}},
  {name:'set_timer',description:'Start a countdown timer inside the app (works only while the app stays open).',parameters:{type:'object',properties:{seconds:{type:'integer'},label:{type:'string'}},required:['seconds']}},
  {name:'remember',description:'Save a fact the user wants remembered (a contact number, preference, note).',parameters:{type:'object',properties:{fact:{type:'string'}},required:['fact']}},
- {name:'search_web',description:'Look up current information on the web (news, prices, facts, weather).',parameters:{type:'object',properties:{query:{type:'string'}},required:['query']}}
+ {name:'get_weather',description:'Get current weather and today/tomorrow forecast for a city.',parameters:{type:'object',properties:{city:{type:'string',description:'City name in English, e.g. Kuala Lumpur, Dhaka'}},required:['city']}},
+ {name:'lookup_wikipedia',description:'Look up a general fact or topic on Wikipedia. Not for live news or prices.',parameters:{type:'object',properties:{query:{type:'string'},lang:{type:'string',description:'bn or en'}},required:['query']}}
 ]}];
 
 function sysPrompt(){
@@ -101,7 +102,7 @@ Reply in the language the user speaks: Bangla by default (বাংলা), Engl
 Current local time: ${now.toLocaleString('en-GB',{dateStyle:'full',timeStyle:'medium'})} (${tz}). ISO now: ${now.toISOString()}.
 You can prepare messages, emails, calls, maps, calendar events and timers by calling tools. You never send or call by yourself: the user always taps to confirm. If a phone number is needed and you do not know it, ask. Use country code digits for WhatsApp numbers; if the user gives a local number starting with 0 and you do not know the country, ask or assume Malaysia (+60) only if they have said they are in Malaysia.
 You cannot answer real phone calls, read notifications, read contacts, or control other apps. If asked, say so briefly and offer what you can do.
-Never invent facts. For anything current, use search_web.
+Never invent facts. Use get_weather for weather and lookup_wikipedia for general facts. You have no live web search: for news, prices or anything else current, say you cannot check it.
 Saved notes from the user:
 ${mem||'(none)'}`;
 }
@@ -161,10 +162,16 @@ async function runTool(name,a){
    setTimeout(()=>{add('a','⏰ সময় শেষ'+(a.label?': '+a.label:''));speak('সময় শেষ'+(a.label?', '+a.label:''));if(navigator.vibrate)navigator.vibrate([300,100,300])},s*1000);
    return {ok:true,note:'Timer running only while the app stays open.'}}
   case 'remember':{memAdd(a.fact);add('s','মনে রাখলাম: '+a.fact);return {ok:true}}
-  case 'search_web':{
-   const r=await gen({contents:[{role:'user',parts:[{text:a.query}]}],tools:[{googleSearch:{}}],systemInstruction:{parts:[{text:'Answer concisely with current facts. Include the date of the information if relevant.'}]}});
-   const t=(r.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
-   return {result:t.slice(0,1800)}}
+  case 'get_weather':{
+   const g=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(a.city))).json();
+   const p=g.results&&g.results[0]; if(!p)return {error:'city not found'};
+   const w=await (await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.latitude+'&longitude='+p.longitude+'&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2')).json();
+   return {place:p.name+', '+(p.country||''),current:w.current,daily:w.daily,note:'weather_code is WMO code; temps in Celsius, wind km/h'}}
+  case 'lookup_wikipedia':{
+   const lang=a.lang==='en'?'en':'bn';
+   const u='https://'+lang+'.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exchars=1200&format=json&origin=*&gsrsearch='+encodeURIComponent(a.query);
+   const j=await (await fetch(u)).json(); const pg=j.query&&Object.values(j.query.pages)[0];
+   return pg?{title:pg.title,extract:pg.extract}:{error:'not found'}}
  }
  return {error:'unknown tool'};
 }
@@ -295,7 +302,7 @@ $('gear').onclick=()=>{$('key').value=LS.get('key','');$('uname').value=LS.get('
 $('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);$('set').close()};
 $('clr').onclick=()=>{history=[];LS.set('hist',[]);$('log').innerHTML='';$('set').close();welcome()};
 function welcome(){
- add('a',LS.get('key','')?'আমি সহায়ক। মাইকে ট্যাপ করে বলুন, বা নিচে লিখুন। মেসেজ লেখা, ইমেইল, কল, ম্যাপ, ক্যালেন্ডার, টাইমার আর ওয়েব থেকে তথ্য খোঁজা পারি। পাঠানো বা কল করার আগে আপনি নিজে ট্যাপ করে নিশ্চিত করবেন।':'প্রথমে ⚙︎ সেটিংসে গিয়ে Gemini API key দিন (aistudio.google.com/apikey থেকে বিনামূল্যে পাওয়া যায়)।');
+ add('a',LS.get('key','')?'আমি সহায়ক। মাইকে ট্যাপ করে বলুন, বা নিচে লিখুন। মেসেজ লেখা, ইমেইল, কল, ম্যাপ, ক্যালেন্ডার, টাইমার আর আবহাওয়া আর উইকিপিডিয়া থেকে তথ্য দেখতে পারি। পাঠানো বা কল করার আগে আপনি নিজে ট্যাপ করে নিশ্চিত করবেন।':'প্রথমে ⚙︎ সেটিংসে গিয়ে Gemini API key দিন (aistudio.google.com/apikey থেকে বিনামূল্যে পাওয়া যায়)।');
 }
 for(const c of history){const t=(c.parts||[]).map(p=>p.text||'').join('').trim();if(t&&!t.startsWith('(The audio'))add(c.role==='user'?'u':'a',t)}
 if(!history.length)welcome();

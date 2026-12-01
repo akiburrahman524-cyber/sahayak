@@ -84,13 +84,13 @@ small{color:#889}
  <select id="voice"><option>Leda</option><option>Zephyr</option><option>Aoede</option><option>Kore</option><option>Callirrhoe</option></select>
  <label><input type="checkbox" id="speak" checked> উত্তর কথায় শোনাও</label>
  <label><input type="checkbox" id="wake"> হ্যান্ডস-ফ্রিতে শুধু নাম ধরে ডাকলে সাড়া দাও ("মায়া")</label>
- <button class="g" id="diag" style="margin-top:8px">ডায়াগনস্টিক দেখুন</button>
+ <button class="g" id="vtest" style="margin-top:8px">🔊 ভয়েস টেস্ট</button> <button class="g" id="diag" style="margin-top:8px">ডায়াগনস্টিক দেখুন</button>
  <div class="b"><button class="g" id="clr">চ্যাট মুছুন</button><button id="save">সেভ</button></div>
 </dialog>
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v14';
+const APP_VER='v15';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -398,9 +398,10 @@ async function ttsClip(s){const __t0=Date.now();
  return URL.createObjectURL(blob);
 }
 function playClip(url,id){
- return new Promise(res=>{let f=false;const d=()=>{if(f)return;f=true;res()};
-  player.onended=d;player.onpause=()=>{dbg('audio paused (interrupted)');setTimeout(()=>{if(player.paused&&!f){player.play().catch(d)}},300)};player.onerror=()=>{dbg('audio error');d()};player.src=url;
-  player.play().catch(e=>{dbg('play fail '+e.message);d()});setTimeout(d,60000)});
+ return new Promise(res=>{let f=false;const d=r=>{if(f)return;f=true;res(r||'ok')};
+  player.onended=()=>d('ok');player.onpause=()=>{dbg('audio paused (interrupted)');setTimeout(()=>{if(player.paused&&!f){player.play().catch(()=>d('blocked'))}},300)};
+  player.onerror=()=>{dbg('audio error');d('error')};player.src=url;player.volume=1;player.muted=false;
+  player.play().then(()=>dbg('audio playing')).catch(e=>{dbg('play fail '+e.name+' '+e.message);d(e.name==='NotAllowedError'?'blocked':'error')});setTimeout(()=>d('timeout'),60000)});
 }
 function pickPhoneVoice(){
  const vs=speechSynthesis.getVoices();
@@ -415,6 +416,7 @@ function phoneSpeak(s){
   if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0980-\u09FF]/.test(s)?'bn-BD':'en-US';
   u.pitch=1.15;u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,30000)}catch(e){res()}});
 }
+function replayCard(t){const c=document.createElement('div');c.className='card';c.appendChild(btn('🔊 শুনুন',()=>{unlock();speak(t)}));$('log').appendChild(c);$('log').scrollTop=1e9}
 function showVoice(t){dbg(t);const e=$('vline');if(e)e.textContent=t}
 async function speak(text){
  if(!LS.get('speak',true))return;
@@ -426,7 +428,8 @@ async function speak(text){
  if(cur)chunks.push(cur);
  chunks.length=Math.min(chunks.length,5);
  isSpeaking=true;
- const fetchClip=async c=>{for(let t=0;t<2;t++){try{return await ttsClip(c)}catch(e){if(id!==speakId||e.quota)return null;await new Promise(r=>setTimeout(r,1200))}}return null};
+ let ttsWhy='';
+ const fetchClip=async c=>{for(let t=0;t<2;t++){try{return await ttsClip(c)}catch(e){ttsWhy=(e.message||'').slice(0,140);dbg('tts fail '+ttsWhy);if(id!==speakId||e.quota)return null;await new Promise(r=>setTimeout(r,1200))}}return null};
  try{
   // ONE voice per reply: Gemini voice for every chunk, or (if the first fails) the phone voice for the WHOLE reply. A later failure stops speaking; voices are never mixed.
   let next=fetchClip(chunks[0]);
@@ -435,9 +438,9 @@ async function speak(text){
    if(id!==speakId)return;
    if(i+1<chunks.length)next=fetchClip(chunks[i+1]);
    setOrb('speaking');
-   if(clip){showVoice('কণ্ঠ: '+curVoice());await playClip(clip,id)}
-   else if(i===0){if(femalePhoneVoice()){showVoice('কণ্ঠ: ফোনের মেয়েলি ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(chunks.join(' '))}else{showVoice('কথা বলা যায়নি: Gemini কোটা শেষ। লেখা দেখুন।');dbg('no female phone voice; silent')}break}
-   else{status('বাকিটা পড়ে নিন (কোটা শেষ)');break}
+   if(clip){showVoice('কণ্ঠ: '+curVoice());const pr=await playClip(clip,id);if(pr==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। নিচের 🔊 বাটনে ট্যাপ করুন।');replayCard(chunks.join(' '));break}if(pr==='error'){showVoice('অডিও চালাতে সমস্যা হয়েছে (ডায়াগনস্টিক দেখুন)');break}}
+   else if(i===0){if(femalePhoneVoice()){showVoice('কণ্ঠ: ফোনের মেয়েলি ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(chunks.join(' '))}else{showVoice('কথা বলা যায়নি: '+(ttsWhy||'Gemini কোটা শেষ')+'। লেখা দেখুন।');dbg('no female phone voice; silent')}break}
+   else{showVoice('বাকিটা পড়া যায়নি: '+(ttsWhy||'কোটা শেষ'));break}
    if(id!==speakId)return;
   }
  }finally{if(id===speakId||!isSpeaking){isSpeaking=false}restOrb()}
@@ -553,6 +556,7 @@ $('mic').onclick=()=>{
 };
 $('end').onclick=stopHF;
 $('mutebtn').onclick=()=>{if(!hf)return;hf.muted=!hf.muted;hf.stream.getAudioTracks().forEach(t=>t.enabled=!hf.muted);if(hf.muted){hf.speaking=false;hf.buf=[];hf.pre=[];hf.ring=[]}restOrb()};
+$('vtest').onclick=()=>{$('set').close();unlock();const t0=Date.now();add('a','হ্যালো, আমি মায়া। আমার কণ্ঠ শুনতে পাচ্ছেন?');speak('হ্যালো, আমি মায়া। আমার কণ্ঠ শুনতে পাচ্ছেন?').then(()=>{setTimeout(()=>add('s','টেস্ট শেষ ('+((Date.now()-t0)/1000).toFixed(1)+'s)। নিচের লাইনে কণ্ঠের অবস্থা দেখুন।'),50)})};
 $('diag').onclick=()=>{$('set').close();card('ডায়াগনস্টিক '+APP_VER,DBG.join('\n')||'(কিছু নেই)',[btn('কপি',async()=>{try{await navigator.clipboard.writeText(DBG.join('\n'))}catch(e){}})])};
 const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
 $('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};

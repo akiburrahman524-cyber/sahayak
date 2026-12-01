@@ -89,11 +89,11 @@ small{color:#889}
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v11';
+const APP_VER='v12';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
-const MODELS=['gemini-flash-lite-latest','gemini-3.5-flash-lite','gemini-flash-latest','gemini-3.1-flash-lite','gemini-3.8-flash'];
+const MODELS=['gemini-flash-lite-latest','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-flash-latest'];
 let stick=null;
 // ---- one place to rename the assistant (also change <title>, apple-mobile-web-app-title, manifest.webmanifest, icon)
 const APP_NAME='Maya';
@@ -254,24 +254,40 @@ async function runTool(name,a){
 }
 
 // ---------- Gemini
-async function gen(body,models=MODELS,rounds=2){
+const COOL=(()=>{try{return JSON.parse(localStorage.getItem('cool')||'{}')}catch(e){return{}}})();
+function coolSave(){try{localStorage.setItem('cool',JSON.stringify(COOL))}catch(e){}}
+function limitKind(status,j){
+ const t=JSON.stringify(j||{});
+ if(status===429){
+  if(/PerDay|per day|daily/i.test(t))return{kind:'day',ms:3*3600e3,bn:'দিনের সীমা শেষ'};
+  const m=t.match(/retryDelay\\?"?:\\?"?(\d+)/);
+  return{kind:'min',ms:Math.max(30,Math.min(120,m?+m[1]+3:65))*1000,bn:'প্রতি মিনিটের সীমা'}}
+ return null;
+}
+async function gen(body,models=MODELS,rounds=1){
  const key=LS.get('key','');
  if(!key){$('set').showModal();throw new Error('API key নেই')}
- let last='';
- const order=(models===MODELS&&stick)?[stick,...models.filter(m=>m!==stick)]:models;
- for(let round=0;round<rounds;round++){
-  for(const m of order){
-   try{
-    const r=await fetch(API+m+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'content-type':'application/json'},body:JSON.stringify(body)});
-    if(r.ok){if(models===MODELS)stick=m;dbg('gemini ok '+m);return await r.json()}
-    const j=await r.json().catch(()=>({}));
-    last=r.status+' '+(j.error?.message||'');dbg('gemini '+m+' fail '+last.slice(0,60));
-    if(r.status===400&&/API key/i.test(last))throw new Error('API key ঠিক নেই। সেটিংসে আবার দিন।');
-   }catch(e){if(/API key/.test(e.message))throw e;last=e.message}
-  }
-  if(round+1<rounds)await new Promise(r=>setTimeout(r,900));
+ const now=Date.now();
+ let order=(models===MODELS&&stick)?[stick,...models.filter(m=>m!==stick)]:models;
+ order=order.filter(m=>!(COOL[m]&&COOL[m].until>now));
+ const notes=Object.entries(COOL).filter(([m,c])=>models.includes(m)&&c.until>now).map(([m,c])=>m+': '+c.bn);
+ let last='',tried=0,quota=false;
+ for(const m of order){
+  if(tried>=3)break; // never more than 3 Gemini calls per generation
+  tried++;
+  try{
+   const r=await fetch(API+m+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'content-type':'application/json'},body:JSON.stringify(body)});
+   if(r.ok){if(models===MODELS)stick=m;dbg('gemini ok '+m);return await r.json()}
+   const j=await r.json().catch(()=>({}));
+   last=r.status+' '+(j.error?.message||'');dbg('gemini '+m+' fail '+last.slice(0,70));
+   if(r.status===400&&/API key/i.test(last))throw new Error('API key ঠিক নেই। সেটিংসে আবার দিন।');
+   const lk=limitKind(r.status,j);
+   if(lk){quota=true;COOL[m]={until:Date.now()+lk.ms,bn:lk.bn};coolSave();notes.push(m+': '+lk.bn)}
+   if(r.status===429&&models!==MODELS)break; // speech: do not hammer
+  }catch(e){if(/API key/.test(e.message))throw e;last=e.message}
  }
- throw new Error('Gemini এখন ব্যস্ত বা কোটা শেষ: '+last.slice(0,120));
+ const err=new Error('Gemini: '+(notes.length?notes.slice(0,3).join('; '):'এখন ব্যস্ত ('+last.slice(0,60)+')'));
+ err.quota=quota||notes.length>0;throw err;
 }
 
 
@@ -409,7 +425,7 @@ async function speak(text){
  if(cur)chunks.push(cur);
  chunks.length=Math.min(chunks.length,5);
  isSpeaking=true;
- const fetchClip=async c=>{for(let t=0;t<3;t++){try{return await ttsClip(c)}catch(e){if(id!==speakId)return null;await new Promise(r=>setTimeout(r,1200*(t+1)))}}return null};
+ const fetchClip=async c=>{for(let t=0;t<2;t++){try{return await ttsClip(c)}catch(e){if(id!==speakId||e.quota)return null;await new Promise(r=>setTimeout(r,1200))}}return null};
  try{
   // ONE voice per reply: Gemini voice for every chunk, or (if the first fails) the phone voice for the WHOLE reply. A later failure stops speaking; voices are never mixed.
   let next=fetchClip(chunks[0]);

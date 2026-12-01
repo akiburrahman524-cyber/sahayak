@@ -220,7 +220,7 @@ async function turn(parts){
  finally{busy=false;$('mic').classList.remove('busy');status('')}
 }
 // keep stored history small and valid: drop audio blobs
-function cleanHist(h){return h.slice(-24).map(c=>({role:c.role,parts:c.parts.map(p=>p.inlineData?{text:'[ভয়েস মেসেজ]'}:p)}))}
+function cleanHist(h){return h.slice(-24).map(c=>({role:c.role,parts:c.parts.filter(p=>!(p.text&&p.text.startsWith('(The audio'))).map(p=>p.inlineData?{text:'[ভয়েস মেসেজ]'}:p)}))}
 
 // ---------- speech out
 const player=new Audio();let unlocked=false;

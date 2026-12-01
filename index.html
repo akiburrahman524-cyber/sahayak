@@ -82,16 +82,17 @@ small{color:#889}
  <label>মায়ার কণ্ঠ (Gemini)</label>
  <select id="voice"><option>Leda</option><option>Zephyr</option><option>Aoede</option><option>Kore</option><option>Callirrhoe</option></select>
  <label><input type="checkbox" id="speak" checked> উত্তর কথায় শোনাও</label>
- <label><input type="checkbox" id="wake" checked> হ্যান্ডস-ফ্রিতে শুধু নাম ধরে ডাকলে সাড়া দাও ("মায়া")</label>
+ <label><input type="checkbox" id="wake"> হ্যান্ডস-ফ্রিতে শুধু নাম ধরে ডাকলে সাড়া দাও ("মায়া")</label>
  <button class="g" id="diag" style="margin-top:8px">ডায়াগনস্টিক দেখুন</button>
  <div class="b"><button class="g" id="clr">চ্যাট মুছুন</button><button id="save">সেভ</button></div>
 </dialog>
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v10';
+const APP_VER='v11';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
-const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
 const MODELS=['gemini-flash-lite-latest','gemini-3.5-flash-lite','gemini-flash-latest','gemini-3.1-flash-lite','gemini-3.8-flash'];
 let stick=null;
 // ---- one place to rename the assistant (also change <title>, apple-mobile-web-app-title, manifest.webmanifest, icon)
@@ -489,7 +490,7 @@ async function hfFinish(){
  if(hf===h){await new Promise(r=>setTimeout(r,500));try{if(h.ctx.state!=='running')await h.ctx.resume()}catch(e){}h.paused=false;h.lastFrame=Date.now();dbg('listening again, ctx '+h.ctx.state);h.pre=[];h.silence=0;restOrb()}
 }
 function hfHint(){
- if(LS.get('wake',true)&&Date.now()-lastReplyAt>60000)return '(The audio above is what the user said. WAKE-WORD MODE: respond only if the speaker called you by your name "'+APP_NAME+'" (also spoken as মায়া, Maya, Moya). If your name was not said, reply exactly ... and nothing else. If it was, answer the request.)';
+ if(LS.get('wake',false)&&Date.now()-lastReplyAt>60000)return '(The audio above is what the user said. WAKE-WORD MODE: respond only if the speaker called you by your name "'+APP_NAME+'" (also spoken as মায়া, Maya, Moya). If your name was not said, reply exactly ... and nothing else. If it was, answer the request.)';
  return '(The audio above is what the user said. Understand it and respond.)';
 }
 function wavFromChunks(chunks,sr){
@@ -516,7 +517,7 @@ $('end').onclick=stopHF;
 $('diag').onclick=()=>{$('set').close();card('ডায়াগনস্টিক '+APP_VER,DBG.join('\n')||'(কিছু নেই)',[btn('কপি',async()=>{try{await navigator.clipboard.writeText(DBG.join('\n'))}catch(e){}})])};
 const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
 $('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};
-$('gear').onclick=()=>{$('key').value=LS.get('key','');$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('okey','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('voice').value=curVoice();$('wake').checked=LS.get('wake',true);$('set').showModal()};
+$('gear').onclick=()=>{$('key').value=LS.get('key','');$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('okey','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('voice').value=curVoice();$('wake').checked=LS.get('wake',false);$('set').showModal()};
 $('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('gkey',$('gkey').value.trim());LS.set('okey',$('okey').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);LS.set('voice',$('voice').value);LS.set('wake',$('wake').checked);$('set').close()};
 $('clr').onclick=()=>{history=[];LS.set('hist',[]);$('log').innerHTML='';$('set').close();welcome()};
 function welcome(){

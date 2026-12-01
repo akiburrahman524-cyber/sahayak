@@ -25,7 +25,7 @@ header button{background:none;border:0;color:#aab;font-size:22px;padding:6px 10p
 .s{align-self:center;color:#99a;font-size:13px;text-align:center}
 .card{align-self:flex-start;background:#162a2a;border:1px solid #2f7d6d;border-radius:14px;padding:12px;max-width:92%}
 .card b{display:block;margin-bottom:4px}
-.card pre{margin:4px 0 8px;white-space:pre-wrap;font-family:inherit;color:#cfe}
+.card pre{margin:4px 0 8px;white-space:pre-wrap;max-height:320px;overflow:auto;font-family:inherit;color:#cfe}
 .card a,.card button{display:inline-block;background:#2fbf9b;color:#04201a;border:0;border-radius:10px;padding:9px 16px;font-size:16px;font-weight:600;text-decoration:none;margin-right:8px}
 .card button.x{background:#334;color:#ccd}
 #bar{padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px;align-items:center}
@@ -107,6 +107,7 @@ const TOOLS=[{functionDeclarations:[
  {name:'copy_text',description:'Put text on the clipboard when the user taps a button (for drafts, notes, translations they want to paste elsewhere).',parameters:{type:'object',properties:{text:{type:'string'}},required:['text']}},
  {name:'share_text',description:'Open the iPhone share sheet with text so the user can send it to any app.',parameters:{type:'object',properties:{text:{type:'string'}},required:['text']}},
  {name:'open_link',description:'Offer a button to open a web address.',parameters:{type:'object',properties:{url:{type:'string'},label:{type:'string'}},required:['url']}},
+ {name:'write_code',description:'Code helper. Use when the user asks you to write or build a script, web page, small app or snippet. Put the full working code in code. Prefer a single self-contained HTML file (HTML+CSS+JS) for apps and pages so it can be previewed. Put a short spoken Bangla explanation in explanation (2-3 sentences, no code).',parameters:{type:'object',properties:{title:{type:'string'},language:{type:'string',description:'html, javascript, python, etc.'},code:{type:'string'},explanation:{type:'string',description:'Short Bangla explanation of what the code does and how to use it'}},required:['title','language','code','explanation']}},
  {name:'get_weather',description:'Get current weather and today/tomorrow forecast for a city.',parameters:{type:'object',properties:{city:{type:'string',description:'City name in English, e.g. Kuala Lumpur, Dhaka'}},required:['city']}},
  {name:'lookup_wikipedia',description:'Look up a general fact or topic on Wikipedia. Not for live news or prices.',parameters:{type:'object',properties:{query:{type:'string'},lang:{type:'string',description:'bn or en'}},required:['query']}}
 ]}];
@@ -121,6 +122,7 @@ function sysPrompt(){
  return `You are "${APP_NAME}" (Bangla: মায়া), a personal voice assistant on ${name||'the user'}'s iPhone.
 Reply in the language the user speaks: Bangla by default (বাংলা), English if they use English. Keep answers very short (one or two short sentences) and natural, because they are read aloud and speed matters. No markdown, no emojis, no bullet symbols.
 Current local time: ${now.toLocaleString('en-GB',{dateStyle:'full',timeStyle:'medium'})} (${tz}). ISO now: ${now.toISOString()}.
+When the user asks you to write code, a script, a web page or a small app, call write_code (code goes in the tool, never read code aloud). After it, say one short Bangla sentence.
 You can prepare messages, emails, calls, maps, calendar events and timers by calling tools. You never send or call by yourself: the user always taps to confirm. If a phone number is needed and you do not know it, ask. Use country code digits for WhatsApp numbers; if the user gives a local number starting with 0 and you do not know the country, ask or assume Malaysia (+60) only if they have said they are in Malaysia.
 For location or clipboard, call the tool: the user must tap a button (privacy). You cannot answer real phone calls, read notifications, read contacts, photos, or control other apps. You can also translate, summarize, write, calculate, plan and explain directly. If asked, say so briefly and offer what you can do.
 If the audio contains no clear speech (silence, noise, background talk), reply with exactly ... and nothing else.
@@ -193,6 +195,20 @@ async function runTool(name,a){
   case 'read_clipboard':{
    card('ক্লিপবোর্ড','আপনি যা কপি করেছেন তা আমাকে দেখাতে ট্যাপ করুন।',[btn('📋 ক্লিপবোর্ড পড়ুন',async()=>{try{const t=await navigator.clipboard.readText();add('u','📋 ক্লিপবোর্ড: '+t.slice(0,200));turn([{text:'Clipboard text: '+t.slice(0,4000)+'\nContinue with my earlier request.'}])}catch(e){add('s','ক্লিপবোর্ড পড়া যায়নি। নিচের বক্সে পেস্ট করুন।')}})]);
    return {ok:true,note:'A button was shown. The clipboard text arrives as the next user message when tapped.'}}
+  case 'write_code':{
+   const lang=(a.language||'').toLowerCase(),code=String(a.code||'');
+   const acts=[btn('কপি',async()=>{try{await navigator.clipboard.writeText(code);status('কপি হয়েছে')}catch(e){status('কপি হয়নি')}}),
+    btn('শেয়ার',async()=>{try{if(navigator.share)await navigator.share({title:a.title,text:code});else await navigator.clipboard.writeText(code)}catch(e){}})];
+   const prev=document.createElement('div');
+   if(/html|javascript|js/.test(lang)){acts.push(btn('প্রিভিউ',()=>{
+     if(prev.firstChild){prev.innerHTML='';return}
+     const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.style.cssText='width:100%;height:320px;border:1px solid #2f7d6d;border-radius:10px;background:#fff;margin-top:8px';
+     f.srcdoc=/html/.test(lang)?code:'<body style="font:16px sans-serif"><pre id=o></pre><script>const L=m=>o.textContent+=m+"\\n";console.log=(...x)=>L(x.join(" "));try{'+code.replace(/<\/script/gi,'<\\/script')+'}catch(e){L("Error: "+e.message)}<\/script>';
+     prev.appendChild(f)}))}
+   card('</> '+(a.title||'Code')+' ('+(a.language||'')+')',code,acts);
+   $('log').lastChild.appendChild(prev);
+   if(a.explanation)add('a',a.explanation);
+   return {ok:true,note:'Code shown to user with copy, share and preview buttons. Do not repeat the code; just say one short Bangla sentence.'}}
   case 'copy_text':{
    card('কপি করুন',a.text,[btn('📄 কপি',async()=>{try{await navigator.clipboard.writeText(a.text);add('s','কপি হয়েছে')}catch(e){add('s','কপি করা যায়নি')}})]);
    return {ok:true,note:'Copy button shown.'}}

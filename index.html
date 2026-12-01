@@ -44,6 +44,7 @@ header button{background:none;border:0;color:#aab;font-size:22px;padding:6px 10p
 @keyframes blink{50%{opacity:.55}}
 #end{background:#2a2e57;color:#ffb3b3;border:0;border-radius:20px;padding:10px 16px;font-size:15px}
 #end[hidden]{display:none}
+#mutebtn{background:#2a2e57;color:#fff;border:0;border-radius:20px;padding:10px 14px;font-size:15px;margin-right:6px}#mutebtn[hidden]{display:none}
 #me{width:34px;height:34px;border-radius:50%;margin-right:8px;vertical-align:middle}
 dialog{background:#1a1e3d;color:#eef;border:0;border-radius:18px;width:92%;max-width:480px;padding:18px}
 dialog::backdrop{background:#000a}
@@ -60,8 +61,8 @@ small{color:#889}
 <header><h1><img id="me" alt="" src="data:image/png;base64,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"><span id="appname">Maya</span> <span id="verTag" style="font-size:11px;opacity:.6;margin-left:6px"></span></h1><button id="gear" aria-label="সেটিংস">⚙︎</button></header>
 <div id="log"></div>
 <div id="bar">
- <div id="status"></div><div id="meter" style="height:6px;width:60%;max-width:260px;margin:6px auto 0;background:#18233a;border-radius:3px;overflow:hidden"><div id="meterbar" style="height:100%;width:0;background:#4a5a7a"></div></div><div id="vline" style="font-size:12px;opacity:.7;min-height:15px"></div>
- <div id="ctl"><button id="mic" class="idle" aria-label="কথা বলুন"><span id="micico">🎙</span></button><button id="end" hidden aria-label="শেষ করুন">✕ শেষ</button></div>
+ <div id="status"></div><div id="meter" style="height:6px;width:60%;max-width:260px;margin:6px auto 0;background:#18233a;border-radius:3px;overflow:hidden"><div id="meterbar" style="height:100%;width:0;background:#4a5a7a"></div></div><div id="lvltxt" style="font-size:11px;opacity:.5;text-align:center"></div><div id="vline" style="font-size:12px;opacity:.7;min-height:15px"></div>
+ <div id="ctl"><button id="mic" class="idle" aria-label="কথা বলুন"><span id="micico">🎙</span></button><button id="mutebtn" hidden>🔇</button><button id="end" hidden aria-label="শেষ করুন">✕ শেষ</button></div>
  <div id="row"><input id="txt" placeholder="অথবা এখানে লিখুন…" enterkeyhint="send"><button id="send">পাঠান</button></div>
 </div>
 
@@ -89,7 +90,7 @@ small{color:#889}
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v13';
+const APP_VER='v14';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -449,7 +450,7 @@ function pcmWav(pcm,rate){const h=new ArrayBuffer(44);const v=new DataView(h);co
 
 // ---------- live conversation mode (works only while the app is open and the screen is on)
 let hf=null,wakeLock=null;
-const LABEL={idle:'শুরু করতে ট্যাপ করুন',listening:'শুনছি… কথা বলুন (শেষ হলে ট্যাপ করলে পাঠাবে)',thinking:'ভাবছি…',speaking:'বলছি… (থামাতে ট্যাপ করুন)',muted:'মিউট করা আছে (আনমিউট করতে ট্যাপ করুন)'};
+const LABEL={idle:'শুরু করতে ট্যাপ করুন',listening:'শুনছি… কথা বলুন, শেষ হলে বড় বাটনে ট্যাপ করুন',thinking:'ভাবছি…',speaking:'বলছি… (থামাতে ট্যাপ করুন)',muted:'মিউট করা আছে (আনমিউট করতে ট্যাপ করুন)'};
 const ICON={idle:'🎙',listening:'🎙',thinking:'•••',speaking:'🔊',muted:'🔇'};
 function setOrb(s){$('mic').className=s;$('micico').textContent=ICON[s];$('status').textContent=LABEL[s]}
 function restOrb(){setOrb(hf?(hf.muted?'muted':'listening'):'idle')}
@@ -468,26 +469,27 @@ async function startHF(){
  ctx.onstatechange=()=>{dbg('audioctx '+ctx.state);if(ctx.state!=='running'&&hf&&hf.ctx===ctx)ctx.resume().catch(()=>{})};
  hf.wd=setInterval(()=>{const h=hf;if(!h)return;if(h.ctx.state!=='running')h.ctx.resume().catch(()=>{});if(!h.muted&&!h.paused&&!busy&&!isSpeaking&&Date.now()-h.lastFrame>4000){dbg('mic stalled, restarting');stopHF();startHF()}},2000);
  try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
- $('end').hidden=false;restOrb();
+ $('end').hidden=false;$('mutebtn').hidden=false;restOrb();
 }
 function stopHF(){
  if(!hf)return;const h=hf;hf=null;clearInterval(h.wd);stopSpeech();
  try{h.proc.onaudioprocess=null;h.src.disconnect();h.proc.disconnect();h.stream.getTracks().forEach(t=>t.stop());h.ctx.close()}catch(e){}
  try{wakeLock&&wakeLock.release()}catch(e){}wakeLock=null;
- $('end').hidden=true;restOrb();
+ $('end').hidden=true;$('mutebtn').hidden=true;restOrb();
 }
-function meter(){const h=hf;const m=$('meterbar');if(!m||!h)return;const r=h.rms||0,t=h.thr||0.02;m.style.width=Math.min(100,Math.round(r/(t*4)*100))+'%';m.style.background=h.speaking?'#2fbf9b':(r>t?'#e6b422':'#4a5a7a')}
+function meter(){const h=hf;const m=$('meterbar');if(!m||!h)return;const r=h.rms||0,t=h.thr||0.02;m.style.width=Math.min(100,Math.round(r/(t*2.5)*100))+'%';const lt=$('lvltxt');if(lt)lt.textContent='স্তর '+r.toFixed(3)+' / সীমা '+t.toFixed(3);m.style.background=h.speaking?'#2fbf9b':(r>t?'#e6b422':'#4a5a7a')}
 function hfFrame(x){
  const h=hf;if(!h||h.paused||h.muted)return;
  let s=0;for(let i=0;i<x.length;i++)s+=x[i]*x[i];
  const rms=Math.sqrt(s/x.length),dur=x.length/h.sr;
- h.rms=rms;
+ h.rms=rms;h.peak=Math.max(h.peak||0,rms);
+ if(!h.ring)h.ring=[];h.ring.push(x);h.ringT=(h.ringT||0)+dur;while(h.ringT>15&&h.ring.length>1){h.ringT-=h.ring.shift().length/h.sr}
  // calibration: first ~0.7s after start or after each reply, learn the background level (never trigger)
  if((h.cal||0)<8){h.cal=(h.cal||0)+1;h.calsum=(h.calsum||0)+rms;h.floor=Math.min(0.08,h.calsum/h.cal);return}
  // adaptive noise floor: follows the background level (also constant noise), never above 0.08
  if(rms<h.floor)h.floor=h.floor*0.7+rms*0.3;
  else if(!h.speaking||rms<h.floor*1.6)h.floor=Math.min(0.08,h.floor*0.97+rms*0.03);
- const thr=Math.max(0.012,h.floor*2.2+0.004);
+ const thr=Math.max(0.006,h.floor*1.8+0.002);
  h.thr=thr;
  if(!h.speaking){
   h.pre.push(x);if(h.pre.length>4)h.pre.shift();
@@ -501,12 +503,15 @@ function hfFrame(x){
   if(h.silence>0.9||h.t>12){dbg('end of speech: '+(h.t>12?'max length':'silence')+', t='+h.t.toFixed(1)+' floor='+h.floor.toFixed(3));hfFinish()}
  }
 }
-async function hfFinish(){
+async function hfFinish(manual){
  const h=hf;if(!h)return;
  h.paused=true;h.speaking=false;
- const buf=h.buf;h.buf=[];h.pre=[];
+ let buf=h.buf;h.buf=[];h.pre=[];
+ if(manual&&manual.length){buf=manual;h.voiced=1}
+ h.ring=[];h.ringT=0;h.peak=0;
  try{
-  if(h.voiced>=0.35){
+  if(manual&&!manual.length){add('s','কোনো আওয়াজ পাইনি। মাইকের অনুমতি/ভলিউম দেখুন, তারপর আবার বলুন।');dbg('manual send: nothing recorded')}
+  else if(h.voiced>=0.35){
    const wav=wavFromChunks(buf,h.sr);
    setOrb('thinking');
    dbg('utterance '+h.t.toFixed(1)+'s voiced '+h.voiced.toFixed(1)+'s');const el=add('u','🎙 (ভয়েস মেসেজ)');
@@ -523,6 +528,8 @@ function hfHint(){
 function wavFromChunks(chunks,sr){
  let n=0;for(const c of chunks)n+=c.length;
  const all=new Float32Array(n);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
+ let pk=0;for(let i=0;i<n;i++){const a=Math.abs(all[i]);if(a>pk)pk=a}
+ if(pk>0.0005){const g=Math.min(8,0.8/pk);if(g>1.2)for(let i=0;i<n;i++)all[i]*=g}
  const ratio=sr/16000,m=Math.floor(n/ratio),pcm=new Uint8Array(m*2),dv=new DataView(pcm.buffer);
  for(let i=0;i<m;i++){const a=Math.floor(i*ratio),b=Math.min(n,Math.floor((i+1)*ratio));let t=0;for(let k=a;k<b;k++)t+=all[k];const f=t/Math.max(1,b-a);const v=Math.max(-1,Math.min(1,f));dv.setInt16(i*2,v<0?v*0x8000:v*0x7fff,true)}
  const hd=new ArrayBuffer(44),v=new DataView(hd),w=(p,s)=>{for(let i=0;i<s.length;i++)v.setUint8(p+i,s.charCodeAt(i))};
@@ -536,12 +543,16 @@ $('mic').onclick=()=>{
  if(!hf){startHF();return}
  if(isSpeaking){stopSpeech();return}
  if(busy)return;
- if(hf.speaking&&!hf.paused){dbg('manual send');hfFinish();return}
+ if(hf.muted){hf.muted=false;hf.stream.getAudioTracks().forEach(t=>t.enabled=true);restOrb();return}
+ if(!hf.paused){const r=hf.ring||[];let pk=0;for(const c of r){let m=0;for(let i=0;i<c.length;i++){const v=Math.abs(c[i]);if(v>m)m=v}pk=Math.max(pk,m)}
+  const useBuf=hf.speaking?hf.buf.slice():r.slice();dbg('manual send: ring '+(hf.ringT||0).toFixed(1)+'s peak '+pk.toFixed(3));
+  if(!hf.speaking&&pk<0.004){hfFinish([]);return}hfFinish(useBuf);return}
  hf.muted=!hf.muted;hf.stream.getAudioTracks().forEach(t=>t.enabled=!hf.muted);
  if(hf.muted){hf.speaking=false;hf.buf=[];hf.pre=[]}
  restOrb();
 };
 $('end').onclick=stopHF;
+$('mutebtn').onclick=()=>{if(!hf)return;hf.muted=!hf.muted;hf.stream.getAudioTracks().forEach(t=>t.enabled=!hf.muted);if(hf.muted){hf.speaking=false;hf.buf=[];hf.pre=[];hf.ring=[]}restOrb()};
 $('diag').onclick=()=>{$('set').close();card('ডায়াগনস্টিক '+APP_VER,DBG.join('\n')||'(কিছু নেই)',[btn('কপি',async()=>{try{await navigator.clipboard.writeText(DBG.join('\n'))}catch(e){}})])};
 const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
 $('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};

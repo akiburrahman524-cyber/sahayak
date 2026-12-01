@@ -90,7 +90,7 @@ small{color:#889}
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v15';
+const APP_VER='v16';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -416,6 +416,16 @@ function phoneSpeak(s){
   if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0980-\u09FF]/.test(s)?'bn-BD':'en-US';
   u.pitch=1.15;u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,30000)}catch(e){res()}});
 }
+function gtParts(t,max){const out=[];let cur='';for(const x of splitSent(t)){let y=x;while(y.length>max){const cut=y.lastIndexOf(' ',max)>40?y.lastIndexOf(' ',max):max;if(cur){out.push(cur);cur=''}out.push(y.slice(0,cut));y=y.slice(cut).trim()}
+ if(cur&&(cur+' '+y).length>max){out.push(cur);cur=y}else cur=cur?cur+' '+y:y}if(cur)out.push(cur);return out}
+function gtUrl(q){return 'https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl='+(/[\u0980-\u09FF]/.test(q)?'bn':'en')+'&q='+encodeURIComponent(q)}
+async function speakGT(text,id){
+ // free Google Translate voice: one fixed female voice, no key. Unofficial endpoint, may be limited.
+ const parts=gtParts(text,170).slice(0,8);let ok=false;
+ for(const q of parts){if(id!==speakId)return ok;setOrb('speaking');showVoice('কণ্ঠ: Google বাংলা (ব্যাকআপ, ফ্রি)');
+  const r=await playClip(gtUrl(q),id);if(r==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। 🔊 বাটনে ট্যাপ করুন।');replayCard(text);return true}
+  if(r!=='ok'){return ok}ok=true}
+ return ok}
 function replayCard(t){const c=document.createElement('div');c.className='card';c.appendChild(btn('🔊 শুনুন',()=>{unlock();speak(t)}));$('log').appendChild(c);$('log').scrollTop=1e9}
 function showVoice(t){dbg(t);const e=$('vline');if(e)e.textContent=t}
 async function speak(text){
@@ -439,7 +449,7 @@ async function speak(text){
    if(i+1<chunks.length)next=fetchClip(chunks[i+1]);
    setOrb('speaking');
    if(clip){showVoice('কণ্ঠ: '+curVoice());const pr=await playClip(clip,id);if(pr==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। নিচের 🔊 বাটনে ট্যাপ করুন।');replayCard(chunks.join(' '));break}if(pr==='error'){showVoice('অডিও চালাতে সমস্যা হয়েছে (ডায়াগনস্টিক দেখুন)');break}}
-   else if(i===0){if(femalePhoneVoice()){showVoice('কণ্ঠ: ফোনের মেয়েলি ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(chunks.join(' '))}else{showVoice('কথা বলা যায়নি: '+(ttsWhy||'Gemini কোটা শেষ')+'। লেখা দেখুন।');dbg('no female phone voice; silent')}break}
+   else if(i===0){const gok=await speakGT(chunks.join(' '),id);if(gok){break}if(femalePhoneVoice()){showVoice('কণ্ঠ: ফোনের মেয়েলি ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(chunks.join(' '))}else{showVoice('কথা বলা যায়নি: '+(ttsWhy||'Gemini কোটা শেষ')+'। লেখা দেখুন।');dbg('no female phone voice; silent')}break}
    else{showVoice('বাকিটা পড়া যায়নি: '+(ttsWhy||'কোটা শেষ'));break}
    if(id!==speakId)return;
   }

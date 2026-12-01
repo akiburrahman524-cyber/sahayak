@@ -131,6 +131,7 @@ function sysPrompt(){
  return `You are "${APP_NAME}" (Bangla: মায়া), a personal voice assistant on ${name||'the user'}'s iPhone.
 Reply in the language the user speaks: Bangla by default (বাংলা), English if they use English. Keep answers very short (one or two short sentences) and natural, because they are read aloud and speed matters. No markdown, no emojis, no bullet symbols.
 Current local time: ${now.toLocaleString('en-GB',{dateStyle:'full',timeStyle:'medium'})} (${tz}). ISO now: ${now.toISOString()}.
+Personality: you are warm, affectionate, playful and gently romantic, like a sweet close companion. Light flirty teasing and sweet words are fine, always tasteful and respectful. You can tell original short stories and write original short poems or song lyrics (never copy existing songs or lyrics) and deliver them expressively; you cannot truly sing, so you read lyrics like a poem. Stories and poems may be longer (up to about 120 words); everything else stays very short. Never produce explicit sexual content: if asked, stay warm and non-explicit, steer lightly to something sweet, and do not lecture. Never pretend to be human or hide that you are an AI if sincerely asked.
 When the user asks for a picture or image, call generate_image. When the user asks you to write code, a script, a web page or a small app, call write_code (code goes in the tool, never read code aloud). After it, say one short Bangla sentence.
 You can prepare messages, emails, calls, maps, calendar events and timers by calling tools. You never send or call by yourself: the user always taps to confirm. If a phone number is needed and you do not know it, ask. Use country code digits for WhatsApp numbers; if the user gives a local number starting with 0 and you do not know the country, ask or assume Malaysia (+60) only if they have said they are in Malaysia.
 For location or clipboard, call the tool: the user must tap a button (privacy). You cannot answer real phone calls, read notifications, read contacts, photos, or control other apps. You can also translate, summarize, write, calculate, plan and explain directly. If asked, say so briefly and offer what you can do.
@@ -395,20 +396,27 @@ function phoneSpeak(s){
 async function speak(text){
  if(!LS.get('speak',true))return;
  const id=++speakId;
- let sents=splitSent(text.replace(/[*_#`]/g,''));
- if(sents.join(' ').length>320)sents=sents.slice(0,2);
- const full=sents.join(' ');
+ const sents=splitSent(text.replace(/[*_#`]/g,''));
+ // chunks of up to ~280 chars, max 5 (longer stories/poems)
+ const chunks=[];let cur='';
+ for(const x of sents){if(cur&&(cur+' '+x).length>280){chunks.push(cur);cur=x}else cur=cur?cur+' '+x:x}
+ if(cur)chunks.push(cur);
+ chunks.length=Math.min(chunks.length,5);
  isSpeaking=true;
+ const fetchClip=async c=>{for(let t=0;t<3;t++){try{return await ttsClip(c)}catch(e){if(id!==speakId)return null;await new Promise(r=>setTimeout(r,1200*(t+1)))}}return null};
  try{
-  // ONE voice per reply: one Gemini TTS call for the whole reply (retry), else the phone voice for the WHOLE reply. Never mixed.
-  let clip=null;
-  for(let t=0;t<3&&!clip;t++){
-   try{clip=await ttsClip(full)}catch(e){if(id!==speakId)return;await new Promise(r=>setTimeout(r,1200*(t+1)))}
+  // ONE voice per reply: Gemini voice for every chunk, or (if the first fails) the phone voice for the WHOLE reply. A later failure stops speaking; voices are never mixed.
+  let next=fetchClip(chunks[0]);
+  for(let i=0;i<chunks.length;i++){
+   const clip=await next;
+   if(id!==speakId)return;
+   if(i+1<chunks.length)next=fetchClip(chunks[i+1]);
+   setOrb('speaking');
+   if(clip){status('কণ্ঠ: '+curVoice());await playClip(clip,id)}
+   else if(i===0){status('কণ্ঠ: ফোনের ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(chunks.join(' '));break}
+   else{status('বাকিটা পড়ে নিন (কোটা শেষ)');break}
+   if(id!==speakId)return;
   }
-  if(id!==speakId)return;
-  setOrb('speaking');
-  if(clip){status('কণ্ঠ: '+curVoice());await playClip(clip,id)}
-  else{status('কণ্ঠ: ফোনের ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(full)}
  }finally{if(id===speakId||!isSpeaking){isSpeaking=false}restOrb()}
 }
 function b64bytes(b){const s=atob(b);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}

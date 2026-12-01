@@ -70,6 +70,11 @@ small{color:#889}
  <label>Gemini API key (শুধু আপনার ফোনেই থাকে)</label>
  <input type="password" id="key" autocomplete="off" placeholder="AIza... অথবা AQ...">
  <small>aistudio.google.com/apikey থেকে বিনামূল্যে নেওয়া যায়।</small>
+ <label>Groq API key (ঐচ্ছিক, ব্যাকআপ; console.groq.com থেকে বিনামূল্যে)</label>
+ <input type="password" id="gkey" autocomplete="off" placeholder="gsk_...">
+ <label>OpenRouter API key (ঐচ্ছিক, ব্যাকআপ; openrouter.ai থেকে বিনামূল্যে)</label>
+ <input type="password" id="okey" autocomplete="off" placeholder="sk-or-...">
+ <small>Gemini শেষ হলে বা ব্যস্ত থাকলে এই ব্যাকআপগুলো নিজে থেকে চালু হয়। সব কী শুধু আপনার ফোনে থাকে। ফ্রি সীমা আছে, অসীম নয়।</small>
  <label>আপনার নাম</label>
  <input type="text" id="uname" placeholder="যেমন: আকিবুর">
  <label>আমার মনে রাখা তথ্য (প্রতি লাইনে একটি; নাম ও নম্বর যোগ করতে পারেন)</label>
@@ -108,6 +113,7 @@ const TOOLS=[{functionDeclarations:[
  {name:'share_text',description:'Open the iPhone share sheet with text so the user can send it to any app.',parameters:{type:'object',properties:{text:{type:'string'}},required:['text']}},
  {name:'open_link',description:'Offer a button to open a web address.',parameters:{type:'object',properties:{url:{type:'string'},label:{type:'string'}},required:['url']}},
  {name:'write_code',description:'Code helper. Use when the user asks you to write or build a script, web page, small app or snippet. Put the full working code in code. Prefer a single self-contained HTML file (HTML+CSS+JS) for apps and pages so it can be previewed. Put a short spoken Bangla explanation in explanation (2-3 sentences, no code).',parameters:{type:'object',properties:{title:{type:'string'},language:{type:'string',description:'html, javascript, python, etc.'},code:{type:'string'},explanation:{type:'string',description:'Short Bangla explanation of what the code does and how to use it'}},required:['title','language','code','explanation']}},
+ {name:'generate_image',description:'Generate an image from a text description (free service). Write prompt in detailed English.',parameters:{type:'object',properties:{prompt:{type:'string'}},required:['prompt']}},
  {name:'get_weather',description:'Get current weather and today/tomorrow forecast for a city.',parameters:{type:'object',properties:{city:{type:'string',description:'City name in English, e.g. Kuala Lumpur, Dhaka'}},required:['city']}},
  {name:'lookup_wikipedia',description:'Look up a general fact or topic on Wikipedia. Not for live news or prices.',parameters:{type:'object',properties:{query:{type:'string'},lang:{type:'string',description:'bn or en'}},required:['query']}}
 ]}];
@@ -122,7 +128,7 @@ function sysPrompt(){
  return `You are "${APP_NAME}" (Bangla: মায়া), a personal voice assistant on ${name||'the user'}'s iPhone.
 Reply in the language the user speaks: Bangla by default (বাংলা), English if they use English. Keep answers very short (one or two short sentences) and natural, because they are read aloud and speed matters. No markdown, no emojis, no bullet symbols.
 Current local time: ${now.toLocaleString('en-GB',{dateStyle:'full',timeStyle:'medium'})} (${tz}). ISO now: ${now.toISOString()}.
-When the user asks you to write code, a script, a web page or a small app, call write_code (code goes in the tool, never read code aloud). After it, say one short Bangla sentence.
+When the user asks for a picture or image, call generate_image. When the user asks you to write code, a script, a web page or a small app, call write_code (code goes in the tool, never read code aloud). After it, say one short Bangla sentence.
 You can prepare messages, emails, calls, maps, calendar events and timers by calling tools. You never send or call by yourself: the user always taps to confirm. If a phone number is needed and you do not know it, ask. Use country code digits for WhatsApp numbers; if the user gives a local number starting with 0 and you do not know the country, ask or assume Malaysia (+60) only if they have said they are in Malaysia.
 For location or clipboard, call the tool: the user must tap a button (privacy). You cannot answer real phone calls, read notifications, read contacts, photos, or control other apps. You can also translate, summarize, write, calculate, plan and explain directly. If asked, say so briefly and offer what you can do.
 If the audio contains no clear speech (silence, noise, background talk), reply with exactly ... and nothing else.
@@ -209,6 +215,13 @@ async function runTool(name,a){
    $('log').lastChild.appendChild(prev);
    if(a.explanation)add('a',a.explanation);
    return {ok:true,note:'Code shown to user with copy, share and preview buttons. Do not repeat the code; just say one short Bangla sentence.'}}
+  case 'generate_image':{
+   const u='https://image.pollinations.ai/prompt/'+encodeURIComponent(String(a.prompt||'').slice(0,600))+'?width=768&height=768&nologo=true&seed='+Math.floor(Math.random()*1e6);
+   const img=document.createElement('img');img.style.cssText='width:100%;border-radius:10px;margin:6px 0;min-height:80px;background:#0b1620';img.alt=a.prompt;img.src=u;
+   img.onerror=()=>{img.replaceWith(document.createTextNode('ছবি এখন তৈরি হয়নি (ফ্রি সার্ভিস ব্যস্ত)। একটু পরে আবার বলুন।'))};
+   card('🖼 ছবি',null,[]);const c=$('log').lastChild;c.insertBefore(img,null);
+   c.appendChild(link('ছবি খুলুন',u));c.appendChild(btn('শেয়ার',async()=>{try{await navigator.share({title:'Maya',url:u})}catch(e){}}));
+   return {ok:true,note:'Image is being generated and shown to the user. Say one short Bangla sentence. Mention it is made by a free outside service.'}}
   case 'copy_text':{
    card('কপি করুন',a.text,[btn('📄 কপি',async()=>{try{await navigator.clipboard.writeText(a.text);add('s','কপি হয়েছে')}catch(e){add('s','কপি করা যায়নি')}})]);
    return {ok:true,note:'Copy button shown.'}}
@@ -253,13 +266,74 @@ async function gen(body,models=MODELS,rounds=2){
  throw new Error('Gemini এখন ব্যস্ত বা কোটা শেষ: '+last.slice(0,120));
 }
 
+
+// ---- free fallback providers (optional keys, stored only on this phone)
+const FB=[
+ {id:'groq',key:'gkey',url:'https://api.groq.com/openai/v1/chat/completions',models:['openai/gpt-oss-120b','openai/gpt-oss-20b']},
+ {id:'openrouter',key:'okey',url:'https://openrouter.ai/api/v1/chat/completions',models:['openrouter/free']}
+];
+function toOAI(contents){
+ const msgs=[{role:'system',content:sysPrompt()}];let n=0;const pend={};
+ for(const c of contents){
+  if(c.role==='user'){
+   const fr=c.parts.filter(p=>p.functionResponse);
+   if(fr.length){for(const p of fr){const q=pend[p.functionResponse.name]||[];msgs.push({role:'tool',tool_call_id:q.shift()||('c'+(n++)),content:JSON.stringify(p.functionResponse.response)})}continue}
+   const t=c.parts.map(p=>p.text||(p.inlineData?'[ভয়েস মেসেজ]':'')).join(' ').trim();
+   if(t)msgs.push({role:'user',content:t});
+  }else{
+   const calls=c.parts.filter(p=>p.functionCall),t=c.parts.map(p=>p.text||'').join('').trim();
+   const m={role:'assistant',content:t||null};
+   if(calls.length)m.tool_calls=calls.map(p=>{const id='c'+(n++);(pend[p.functionCall.name]=pend[p.functionCall.name]||[]).push(id);return{id,type:'function',function:{name:p.functionCall.name,arguments:JSON.stringify(p.functionCall.args||{})}}});
+   msgs.push(m);
+  }
+ }
+ return msgs;
+}
+async function groqTranscribe(wavB64){
+ const key=LS.get('gkey','');if(!key)throw new Error('no groq');
+ const bin=atob(wavB64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ const f=new FormData();f.append('file',new Blob([u],{type:'audio/wav'}),'a.wav');f.append('model','whisper-large-v3-turbo');f.append('language','bn');
+ const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{authorization:'Bearer '+key},body:f});
+ if(!r.ok)throw new Error('transcribe '+r.status);return (await r.json()).text||'';
+}
+async function genFallback(body){
+ let contents=body.contents;
+ // voice clips: transcribe with Groq whisper if possible
+ contents=await Promise.all(contents.map(async c=>{
+  if(c.role!=='user'||!c.parts.some(p=>p.inlineData?.mimeType==='audio/wav'))return c;
+  const ps=[];for(const p of c.parts){if(p.inlineData?.mimeType==='audio/wav'){try{ps.push({text:await groqTranscribe(p.inlineData.data)})}catch(e){ps.push({text:'(ভয়েস বোঝা যায়নি)'})}}else ps.push(p)}
+  return {role:'user',parts:ps}}));
+ const msgs=toOAI(contents);
+ const tools=TOOLS[0].functionDeclarations.map(d=>({type:'function',function:{name:d.name,description:d.description,parameters:d.parameters}}));
+ let last='';
+ for(const P of FB){const key=LS.get(P.key,'');if(!key)continue;
+  for(const m of P.models){
+   try{
+    const r=await fetch(P.url,{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({model:m,messages:msgs,tools,max_tokens:700})});
+    if(!r.ok){last=P.id+' '+r.status;continue}
+    const j=await r.json();const msg=j.choices?.[0]?.message;if(!msg)continue;
+    const parts=[];if(msg.content)parts.push({text:msg.content});
+    for(const tc of msg.tool_calls||[]){let args={};try{args=JSON.parse(tc.function.arguments||'{}')}catch(e){}parts.push({functionCall:{name:tc.function.name,args}})}
+    if(!parts.length)continue;
+    status('ব্যাকআপ: '+P.id);
+    return {candidates:[{content:{role:'model',parts}}]};
+   }catch(e){last=P.id+' '+e.message}
+  }}
+ throw new Error(last||'ব্যাকআপ কী নেই');
+}
+async function genAny(body){
+ let err;
+ if(LS.get('key','')){try{return await gen(body)}catch(e){err=e;if(/API key ঠিক নেই/.test(e.message)&&!LS.get('gkey','')&&!LS.get('okey',''))throw e}}
+ if(!LS.get('gkey','')&&!LS.get('okey','')){if(err)throw err;$('set').showModal();throw new Error('API key নেই')}
+ try{return await genFallback(body)}catch(e){throw err||e}
+}
 async function turn(parts,el){
  let sp=Promise.resolve();
  if(busy)return sp;busy=true;setOrb('thinking');
  try{
   history.push({role:'user',parts});
   for(let i=0;i<5;i++){
-   const r=await gen({systemInstruction:{parts:[{text:sysPrompt()}]},contents:history.slice(-24),tools:TOOLS});
+   const r=await genAny({systemInstruction:{parts:[{text:sysPrompt()}]},contents:history.slice(-24),tools:TOOLS});
    const content=r.candidates?.[0]?.content;
    if(!content||!content.parts){history.pop();throw new Error('উত্তর পাইনি। আবার বলুন।')}
    history.push(content);
@@ -414,8 +488,8 @@ $('mic').onclick=()=>{
 $('end').onclick=stopHF;
 const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
 $('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};
-$('gear').onclick=()=>{$('key').value=LS.get('key','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('wake').checked=LS.get('wake',true);$('set').showModal()};
-$('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);LS.set('wake',$('wake').checked);$('set').close()};
+$('gear').onclick=()=>{$('key').value=LS.get('key','');$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('okey','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('wake').checked=LS.get('wake',true);$('set').showModal()};
+$('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('gkey',$('gkey').value.trim());LS.set('okey',$('okey').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);LS.set('wake',$('wake').checked);$('set').close()};
 $('clr').onclick=()=>{history=[];LS.set('hist',[]);$('log').innerHTML='';$('set').close();welcome()};
 function welcome(){
  add('a',LS.get('key','')?`আমি ${APP_NAME}। নিচের বড় বাটনে একবার ট্যাপ করুন, তারপর শুধু কথা বলুন। আমি নিজেই শুনব, উত্তর দেব, আবার শুনব। মিউট করতে বাটনে ট্যাপ করুন।`:'প্রথমে ⚙︎ সেটিংসে গিয়ে Gemini API key দিন (aistudio.google.com/apikey থেকে বিনামূল্যে পাওয়া যায়)।');

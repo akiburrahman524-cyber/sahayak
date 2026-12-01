@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="সহায়ক">
+<meta name="theme-color" content="#0f1226">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>সহায়ক - ভয়েস অ্যাসিস্ট্যান্ট</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0f1226;color:#eef0ff;font-family:-apple-system,"Noto Sans Bengali","Kohinoor Bangla",system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+header h1{font-size:20px;margin:0}
+header button{background:none;border:0;color:#aab;font-size:22px;padding:6px 10px}
+#log{flex:1;overflow-y:auto;padding:8px 14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:88%;padding:10px 14px;border-radius:16px;line-height:1.5;font-size:16px;white-space:pre-wrap;word-break:break-word}
+.u{align-self:flex-end;background:#3b4cca}
+.a{align-self:flex-start;background:#1d2145}
+.s{align-self:center;color:#99a;font-size:13px;text-align:center}
+.card{align-self:flex-start;background:#162a2a;border:1px solid #2f7d6d;border-radius:14px;padding:12px;max-width:92%}
+.card b{display:block;margin-bottom:4px}
+.card pre{margin:4px 0 8px;white-space:pre-wrap;font-family:inherit;color:#cfe}
+.card a,.card button{display:inline-block;background:#2fbf9b;color:#04201a;border:0;border-radius:10px;padding:9px 16px;font-size:16px;font-weight:600;text-decoration:none;margin-right:8px}
+.card button.x{background:#334;color:#ccd}
+#bar{padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px;align-items:center}
+#status{font-size:14px;color:#9ab;min-height:18px}
+#row{display:flex;gap:8px;width:100%}
+#txt{flex:1;background:#1d2145;border:0;color:#fff;border-radius:22px;padding:12px 16px;font-size:16px;outline:none}
+#send{background:#3b4cca;color:#fff;border:0;border-radius:22px;padding:0 18px;font-size:16px}
+#mic{width:88px;height:88px;border-radius:50%;border:0;background:linear-gradient(135deg,#5b6cff,#c04bff);color:#fff;font-size:38px;box-shadow:0 6px 24px #5b6cff66}
+#mic.rec{background:linear-gradient(135deg,#ff4b6e,#ff8a4b);animation:p 1s infinite}
+#mic.busy{opacity:.6}
+@keyframes p{50%{transform:scale(1.08)}}
+dialog{background:#1a1e3d;color:#eef;border:0;border-radius:18px;width:92%;max-width:480px;padding:18px}
+dialog::backdrop{background:#000a}
+dialog label{display:block;margin:12px 0 4px;font-size:14px;color:#aab}
+dialog input[type=password],dialog input[type=text],dialog textarea{width:100%;background:#0f1226;border:1px solid #334;border-radius:10px;color:#fff;padding:10px;font-size:16px}
+dialog textarea{min-height:90px}
+dialog .b{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+dialog button{border:0;border-radius:10px;padding:10px 16px;font-size:16px;background:#3b4cca;color:#fff}
+dialog button.g{background:#334}
+small{color:#889}
+</style>
+</head>
+<body>
+<header><h1>সহায়ক</h1><button id="gear" aria-label="সেটিংস">⚙︎</button></header>
+<div id="log"></div>
+<div id="bar">
+ <div id="status"></div>
+ <button id="mic" aria-label="কথা বলুন">🎙</button>
+ <div id="row"><input id="txt" placeholder="অথবা এখানে লিখুন…" enterkeyhint="send"><button id="send">পাঠান</button></div>
+</div>
+
+<dialog id="set">
+ <h3 style="margin-top:0">সেটিংস</h3>
+ <label>Gemini API key (শুধু আপনার ফোনেই থাকে)</label>
+ <input type="password" id="key" autocomplete="off" placeholder="AIza... অথবা AQ...">
+ <small>aistudio.google.com/apikey থেকে বিনামূল্যে নেওয়া যায়।</small>
+ <label>আপনার নাম</label>
+ <input type="text" id="uname" placeholder="যেমন: আকিবুর">
+ <label>আমার মনে রাখা তথ্য (প্রতি লাইনে একটি; নাম ও নম্বর যোগ করতে পারেন)</label>
+ <textarea id="mem" placeholder="রাহিম: 01712345678"></textarea>
+ <label><input type="checkbox" id="speak" checked> উত্তর কথায় শোনাও</label>
+ <div class="b"><button class="g" id="clr">চ্যাট মুছুন</button><button id="save">সেভ</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const MODELS=['gemini-flash-latest','gemini-flash-lite-latest','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash'];
+const TTS_MODELS=['gemini-3.8-flash-tts','gemini-2.5-flash-preview-tts'];
+const API='https://generativelanguage.googleapis.com/v1beta/models/';
+let history=LS.get('hist',[]);      // Gemini contents
+let busy=false;
+
+const TOOLS=[{functionDeclarations:[
+ {name:'draft_whatsapp',description:'Prepare a WhatsApp message for the user to review and send. Use when the user wants to message someone.',parameters:{type:'object',properties:{phone:{type:'string',description:'Phone number with country code digits only, e.g. 8801712345678 or 60123456789. Omit if unknown.'},contact:{type:'string',description:'Name of the person'},text:{type:'string'}},required:['text']}},
+ {name:'draft_sms',description:'Prepare an SMS/iMessage text for the user to review and send.',parameters:{type:'object',properties:{phone:{type:'string'},contact:{type:'string'},text:{type:'string'}},required:['text']}},
+ {name:'draft_email',description:'Prepare an email in the Mail app for the user to review and send.',parameters:{type:'object',properties:{to:{type:'string'},subject:{type:'string'},body:{type:'string'}},required:['body']}},
+ {name:'call_number',description:'Offer to call a phone number (the user taps to confirm).',parameters:{type:'object',properties:{phone:{type:'string'},contact:{type:'string'}},required:['phone']}},
+ {name:'open_maps',description:'Open Apple Maps for a place search or directions.',parameters:{type:'object',properties:{query:{type:'string'},directions:{type:'boolean'}},required:['query']}},
+ {name:'add_calendar_event',description:'Create a calendar event file the user can add to Calendar. Times are local to the user.',parameters:{type:'object',properties:{title:{type:'string'},start:{type:'string',description:'Local time YYYY-MM-DDTHH:MM:SS'},end:{type:'string',description:'Local time YYYY-MM-DDTHH:MM:SS, optional (default 1 hour)'},notes:{type:'string'}},required:['title','start']}},
+ {name:'set_timer',description:'Start a countdown timer inside the app (works only while the app stays open).',parameters:{type:'object',properties:{seconds:{type:'integer'},label:{type:'string'}},required:['seconds']}},
+ {name:'remember',description:'Save a fact the user wants remembered (a contact number, preference, note).',parameters:{type:'object',properties:{fact:{type:'string'}},required:['fact']}},
+ {name:'search_web',description:'Look up current information on the web (news, prices, facts, weather).',parameters:{type:'object',properties:{query:{type:'string'}},required:['query']}}
+]}];
+
+function sysPrompt(){
+ const now=new Date();
+ const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+ const name=LS.get('uname','');
+ const mem=LS.get('mem','');
+ return `You are "Sahayak" (সহায়ক), a personal voice assistant on ${name||'the user'}'s iPhone.
+Reply in the language the user speaks: Bangla by default (বাংলা), English if they use English. Keep answers short and natural, because they are read aloud. No markdown, no emojis, no bullet symbols.
+Current local time: ${now.toLocaleString('en-GB',{dateStyle:'full',timeStyle:'medium'})} (${tz}). ISO now: ${now.toISOString()}.
+You can prepare messages, emails, calls, maps, calendar events and timers by calling tools. You never send or call by yourself: the user always taps to confirm. If a phone number is needed and you do not know it, ask. Use country code digits for WhatsApp numbers; if the user gives a local number starting with 0 and you do not know the country, ask or assume Malaysia (+60) only if they have said they are in Malaysia.
+You cannot answer real phone calls, read notifications, read contacts, or control other apps. If asked, say so briefly and offer what you can do.
+Never invent facts. For anything current, use search_web.
+Saved notes from the user:
+${mem||'(none)'}`;
+}
+
+// ---------- UI helpers
+function add(cls,text){const d=document.createElement('div');d.className='m '+cls;d.textContent=text;$('log').appendChild(d);$('log').scrollTop=1e9;return d}
+function status(t){$('status').textContent=t||''}
+function card(title,body,actions){
+ const c=document.createElement('div');c.className='card';
+ const b=document.createElement('b');b.textContent=title;c.appendChild(b);
+ if(body){const p=document.createElement('pre');p.textContent=body;c.appendChild(p)}
+ for(const a of actions){c.appendChild(a)}
+ $('log').appendChild(c);$('log').scrollTop=1e9;
+}
+function link(label,href,dl){const a=document.createElement('a');a.textContent=label;a.href=href;if(dl)a.download=dl;return a}
+function btn(label,fn,cls){const b=document.createElement('button');b.textContent=label;if(cls)b.className=cls;b.onclick=fn;return b}
+function digits(p){return (p||'').replace(/[^\d+]/g,'')}
+function bnDigits(s){return (s||'').replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d))}
+
+// ---------- tools
+const memAdd=f=>{const m=LS.get('mem','');LS.set('mem',(m?m+'\n':'')+f)};
+async function runTool(name,a){
+ switch(name){
+  case 'draft_whatsapp':{
+   const ph=bnDigits(digits(a.phone)).replace('+','');
+   const url=(ph?'https://wa.me/'+ph:'https://wa.me/')+'?text='+encodeURIComponent(a.text);
+   card('WhatsApp'+(a.contact?' → '+a.contact:'')+(ph?' ('+ph+')':' (নম্বর নেই, WhatsApp-এ নিজে বেছে নিন)'),a.text,[link('WhatsApp খুলুন',url)]);
+   return {ok:true,note:'Draft shown to the user; they must tap to open WhatsApp and press send.'}}
+  case 'draft_sms':{
+   const ph=bnDigits(digits(a.phone));
+   card('SMS'+(a.contact?' → '+a.contact:''),a.text,[link('মেসেজ খুলুন','sms:'+ph+'&body='+encodeURIComponent(a.text))]);
+   return {ok:true,note:'Draft shown; user taps to open.'}}
+  case 'draft_email':{
+   const url='mailto:'+encodeURIComponent(a.to||'')+'?subject='+encodeURIComponent(a.subject||'')+'&body='+encodeURIComponent(a.body);
+   card('ইমেইল'+(a.to?' → '+a.to:''),(a.subject?a.subject+'\n\n':'')+a.body,[link('Mail খুলুন',url)]);
+   return {ok:true,note:'Draft shown; user taps to open Mail.'}}
+  case 'call_number':{
+   const ph=bnDigits(digits(a.phone));
+   card('কল'+(a.contact?' → '+a.contact:''),ph,[link('কল করুন','tel:'+ph)]);
+   return {ok:true,note:'Call button shown; user taps to dial.'}}
+  case 'open_maps':{
+   const u='https://maps.apple.com/?'+(a.directions?'daddr=':'q=')+encodeURIComponent(a.query);
+   card('ম্যাপ',a.query,[link('Maps খুলুন',u)]);
+   return {ok:true,note:'Maps button shown.'}}
+  case 'add_calendar_event':{
+   const f=s=>s.replace(/[-:]/g,'').slice(0,15);
+   const st=new Date(a.start);const en=a.end?new Date(a.end):new Date(st.getTime()+3600e3);
+   const fmt=d=>{const p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'T'+p(d.getHours())+p(d.getMinutes())+'00'};
+   const esc=s=>(s||'').replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+   const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sahayak//BN','BEGIN:VEVENT','UID:'+Date.now()+'@sahayak','DTSTAMP:'+fmt(new Date()),'DTSTART:'+fmt(st),'DTEND:'+fmt(en),'SUMMARY:'+esc(a.title),'DESCRIPTION:'+esc(a.notes),'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+   const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));
+   card('ক্যালেন্ডার: '+a.title,st.toLocaleString('bn-BD')+' → '+en.toLocaleTimeString('bn-BD'),[link('Calendar-এ যোগ করুন',url,'event.ics')]);
+   return {ok:true,note:'Event card shown; user taps to add it to Calendar.'}}
+  case 'set_timer':{
+   const s=Math.max(1,a.seconds|0);
+   add('s','⏱ টাইমার চালু: '+(a.label||'')+' ('+Math.round(s/60*10)/10+' মিনিট). অ্যাপ খোলা রাখুন।');
+   setTimeout(()=>{add('a','⏰ সময় শেষ'+(a.label?': '+a.label:''));speak('সময় শেষ'+(a.label?', '+a.label:''));if(navigator.vibrate)navigator.vibrate([300,100,300])},s*1000);
+   return {ok:true,note:'Timer running only while the app stays open.'}}
+  case 'remember':{memAdd(a.fact);add('s','মনে রাখলাম: '+a.fact);return {ok:true}}
+  case 'search_web':{
+   const r=await gen({contents:[{role:'user',parts:[{text:a.query}]}],tools:[{googleSearch:{}}],systemInstruction:{parts:[{text:'Answer concisely with current facts. Include the date of the information if relevant.'}]}});
+   const t=(r.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+   return {result:t.slice(0,1800)}}
+ }
+ return {error:'unknown tool'};
+}
+
+// ---------- Gemini
+async function gen(body,models=MODELS){
+ const key=LS.get('key','');
+ if(!key){$('set').showModal();throw new Error('API key নেই')}
+ let last='';
+ for(let round=0;round<2;round++){
+  for(const m of models){
+   try{
+    const r=await fetch(API+m+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'content-type':'application/json'},body:JSON.stringify(body)});
+    if(r.ok)return await r.json();
+    const j=await r.json().catch(()=>({}));
+    last=r.status+' '+(j.error?.message||'');
+    if(r.status===400&&/API key/i.test(last))throw new Error('API key ঠিক নেই। সেটিংসে আবার দিন।');
+    if(r.status===400&&/tool|search|function/i.test(last)&&body.tools&&false){}
+   }catch(e){if(/API key/.test(e.message))throw e;last=e.message}
+  }
+  await new Promise(r=>setTimeout(r,1200));
+ }
+ throw new Error('Gemini এখন ব্যস্ত বা কোটা শেষ: '+last.slice(0,120));
+}
+
+async function turn(parts){
+ if(busy)return;busy=true;$('mic').classList.add('busy');
+ try{
+  history.push({role:'user',parts});
+  for(let i=0;i<5;i++){
+   status('ভাবছি…');
+   const r=await gen({systemInstruction:{parts:[{text:sysPrompt()}]},contents:history.slice(-24),tools:TOOLS});
+   const content=r.candidates?.[0]?.content;
+   if(!content||!content.parts){history.pop();throw new Error('উত্তর পাইনি। আবার বলুন।')}
+   history.push(content);
+   const calls=content.parts.filter(p=>p.functionCall);
+   const text=content.parts.map(p=>p.text||'').join('').trim();
+   if(text){add('a',text);}
+   if(!calls.length){status('');LS.set('hist',cleanHist(history));if(text)speak(text);break}
+   const resp=[];
+   for(const c of calls){let out;try{out=await runTool(c.functionCall.name,c.functionCall.args||{})}catch(e){out={error:String(e.message||e)}}
+    resp.push({functionResponse:{name:c.functionCall.name,id:c.functionCall.id,response:out}})}
+   history.push({role:'user',parts:resp});
+  }
+ }catch(e){add('s',e.message||String(e));status('')}
+ finally{busy=false;$('mic').classList.remove('busy');status('')}
+}
+// keep stored history small and valid: drop audio blobs
+function cleanHist(h){return h.slice(-24).map(c=>({role:c.role,parts:c.parts.map(p=>p.inlineData?{text:'[ভয়েস মেসেজ]'}:p)}))}
+
+// ---------- speech out
+const player=new Audio();let unlocked=false;
+function unlock(){if(unlocked)return;unlocked=true;player.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';player.play().catch(()=>{});
+ try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}}
+let speakId=0;
+async function speak(text){
+ if(!LS.get('speak',true))return;
+ const id=++speakId;
+ const clean=text.replace(/[*_#`]/g,'');
+ try{
+  status('বলছি…');
+  const r=await gen({contents:[{parts:[{text:clean}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Kore'}}}}},TTS_MODELS);
+  const d=r.candidates?.[0]?.content?.parts?.find(p=>p.inlineData)?.inlineData;
+  if(!d)throw new Error('no audio');
+  let blob;
+  if(/wav|wave/.test(d.mimeType)){blob=b64blob(d.data,'audio/wav')}
+  else{blob=pcmWav(b64bytes(d.data),24000)}
+  if(id!==speakId)return;
+  player.src=URL.createObjectURL(blob);
+  player.onended=()=>status('');
+  await player.play();
+ }catch(e){
+  try{const u=new SpeechSynthesisUtterance(clean);const vs=speechSynthesis.getVoices();const v=vs.find(v=>/^bn/i.test(v.lang))||vs.find(v=>/^hi/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0980-\u09FF]/.test(clean)?'bn-BD':'en-US';speechSynthesis.speak(u)}catch(_){}
+  status('');
+ }
+}
+function b64bytes(b){const s=atob(b);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
+function b64blob(b,t){return new Blob([b64bytes(b)],{type:t})}
+function pcmWav(pcm,rate){const h=new ArrayBuffer(44);const v=new DataView(h);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+pcm.length,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length,true);
+ return new Blob([h,pcm],{type:'audio/wav'})}
+
+// ---------- recording -> 16k mono WAV -> Gemini
+let rec=null,chunks=[],stream=null;
+async function startRec(){
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+ }catch(e){add('s','মাইক্রোফোনের অনুমতি দিন (Settings > Safari > Microphone), অথবা নিচে লিখুন।');return}
+ chunks=[];
+ const mt=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+ rec=new MediaRecorder(stream,mt?{mimeType:mt}:undefined);
+ rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+ rec.onstop=async()=>{
+  stream.getTracks().forEach(t=>t.stop());
+  const blob=new Blob(chunks,{type:rec.mimeType||'audio/mp4'});
+  if(blob.size<2000){status('');return}
+  try{
+   status('শুনছি…');
+   const wav=await toWav16k(blob);
+   add('u','🎙 (ভয়েস মেসেজ)');
+   await turn([{inlineData:{mimeType:'audio/wav',data:wav}},{text:'(The audio above is what the user said. Understand it and respond.)'}]);
+  }catch(e){add('s','অডিও বুঝতে সমস্যা: '+e.message);status('')}
+ };
+ rec.start();$('mic').classList.add('rec');status('বলুন… শেষ হলে আবার ট্যাপ করুন');
+}
+function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();$('mic').classList.remove('rec')}
+async function toWav16k(blob){
+ const buf=await blob.arrayBuffer();
+ const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();
+ const dec=await new Promise((res,rej)=>ctx.decodeAudioData(buf,res,rej));
+ const len=Math.ceil(dec.duration*16000);
+ const off=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,len,16000);
+ const src=off.createBufferSource();src.buffer=dec;src.connect(off.destination);src.start();
+ const out=await new Promise(res=>{const p=off.startRendering();if(p&&p.then)p.then(res);else off.oncomplete=e=>res(e.renderedBuffer)});
+ ctx.close&&ctx.close();
+ const f=out.getChannelData(0);const pcm=new Uint8Array(f.length*2);const dv=new DataView(pcm.buffer);
+ for(let i=0;i<f.length;i++){const s=Math.max(-1,Math.min(1,f[i]));dv.setInt16(i*2,s<0?s*0x8000:s*0x7fff,true)}
+ const wav=pcmWav(pcm,16000);
+ const ab=new Uint8Array(await wav.arrayBuffer());let bin='';for(let i=0;i<ab.length;i+=0x8000)bin+=String.fromCharCode.apply(null,ab.subarray(i,i+0x8000));
+ return btoa(bin);
+}
+
+// ---------- wiring
+$('mic').onclick=()=>{unlock();speakId++;try{player.pause()}catch(e){}if(busy)return;(rec&&rec.state==='recording')?stopRec():startRec()};
+const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
+$('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};
+$('gear').onclick=()=>{$('key').value=LS.get('key','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('set').showModal()};
+$('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);$('set').close()};
+$('clr').onclick=()=>{history=[];LS.set('hist',[]);$('log').innerHTML='';$('set').close();welcome()};
+function welcome(){
+ add('a',LS.get('key','')?'আমি সহায়ক। মাইকে ট্যাপ করে বলুন, বা নিচে লিখুন। মেসেজ লেখা, ইমেইল, কল, ম্যাপ, ক্যালেন্ডার, টাইমার আর ওয়েব থেকে তথ্য খোঁজা পারি। পাঠানো বা কল করার আগে আপনি নিজে ট্যাপ করে নিশ্চিত করবেন।':'প্রথমে ⚙︎ সেটিংসে গিয়ে Gemini API key দিন (aistudio.google.com/apikey থেকে বিনামূল্যে পাওয়া যায়)।');
+}
+for(const c of history){const t=(c.parts||[]).map(p=>p.text||'').join('').trim();if(t&&!t.startsWith('(The audio'))add(c.role==='user'?'u':'a',t)}
+if(!history.length)welcome();
+if(!LS.get('key',''))setTimeout(()=>$('set').showModal(),400);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>

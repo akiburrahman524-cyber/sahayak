@@ -92,7 +92,7 @@ small{color:#889}
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v20';
+const APP_VER='v21';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -419,9 +419,17 @@ function voiceDump(){const vs=speechSynthesis.getVoices();return vs.length+' voi
 function waitVoices(ms){return new Promise(res=>{if(speechSynthesis.getVoices().length)return res();let d=false;const f=()=>{if(d)return;d=true;res()};speechSynthesis.addEventListener('voiceschanged',f,{once:true});setTimeout(f,ms)})}
 function femalePhoneVoice(){return pickPhoneVoice()}
 function phoneSpeak(s){
- return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(s);const v=pickPhoneVoice();
+ return new Promise(res=>{let started=false,fin=false;const done=r=>{if(fin)return;fin=true;res(r)};
+  try{try{speechSynthesis.cancel();speechSynthesis.resume()}catch(e){}
+  const u=new SpeechSynthesisUtterance(s);const v=pickPhoneVoice();
   if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0980-\u09FF]/.test(s)?'bn-BD':'en-US';
-  u.pitch=1.08;u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,30000)}catch(e){res()}});
+  u.volume=1;u.rate=0.95;u.pitch=1.08;
+  u.onstart=()=>{started=true;dbg('speech start '+(v?v.name+' '+v.lang:'default '+u.lang))};
+  u.onend=()=>{dbg('speech end');done('ok')};
+  u.onerror=e=>{dbg('speech error '+(e&&e.error));if(e&&e.error==='not-allowed'){showVoice('আইফোন কণ্ঠ চালাতে দেয়নি। 🔊 বাটনে ট্যাপ করুন।');replayCard(s)}else if(!(e&&(e.error==='interrupted'||e.error==='canceled')))showVoice('কণ্ঠ চলেনি ('+((e&&e.error)||'অজানা')+')। ডায়াগনস্টিক দেখুন।');done('err')};
+  speechSynthesis.speak(u);
+  setTimeout(()=>{if(!started&&!fin){dbg('speech not started in 3.5s');showVoice('কণ্ঠ শুরু হয়নি। আইফোনের সাইলেন্ট সুইচ বন্ধ আছে কিনা ও ভলিউম দেখুন, তারপর 🔊 চাপুন।');replayCard(s);done('nostart')}},3500);
+  setTimeout(()=>done('timeout'),45000)}catch(e){dbg('speech exception '+e.message);done('exc')}});
 }
 function gtParts(t,max){const out=[];let cur='';for(const x of splitSent(t)){let y=x;while(y.length>max){const cut=y.lastIndexOf(' ',max)>40?y.lastIndexOf(' ',max):max;if(cur){out.push(cur);cur=''}out.push(y.slice(0,cut));y=y.slice(cut).trim()}
  if(cur&&(cur+' '+y).length>max){out.push(cur);cur=y}else cur=cur?cur+' '+y:y}if(cur)out.push(cur);return out}

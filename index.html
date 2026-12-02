@@ -90,7 +90,7 @@ small{color:#889}
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v16';
+const APP_VER='v17';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -480,7 +480,7 @@ async function startHF(){
  hf.lastFrame=Date.now();
  stream.getAudioTracks().forEach(t=>{t.onmute=()=>dbg('mic track muted');t.onended=()=>dbg('mic track ended')});
  ctx.onstatechange=()=>{dbg('audioctx '+ctx.state);if(ctx.state!=='running'&&hf&&hf.ctx===ctx)ctx.resume().catch(()=>{})};
- hf.wd=setInterval(()=>{const h=hf;if(!h)return;if(h.ctx.state!=='running')h.ctx.resume().catch(()=>{});if(!h.muted&&!h.paused&&!busy&&!isSpeaking&&Date.now()-h.lastFrame>4000){dbg('mic stalled, restarting');stopHF();startHF()}},2000);
+ hf.wd=setInterval(()=>{const h=hf;if(!h)return;if(h.paused&&!busy&&!isSpeaking){h.pausedFor=(h.pausedFor||0)+2;if(h.pausedFor>8){dbg('unstuck paused state');h.paused=false;h.cal=0;h.calsum=0;h.pausedFor=0}}else h.pausedFor=0;if(h.ctx.state!=='running')h.ctx.resume().catch(()=>{});if(!h.muted&&!h.paused&&!busy&&!isSpeaking&&Date.now()-h.lastFrame>4000){dbg('mic stalled');resetLive('মাইক বন্ধ হয়ে গেছে। বড় বাটনে একবার ট্যাপ করে আবার শুরু করুন।')}},2000);
  try{if(navigator.wakeLock)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}
  $('end').hidden=false;$('mutebtn').hidden=false;restOrb();
 }
@@ -550,6 +550,20 @@ function wavFromChunks(chunks,sr){
  const ab=new Uint8Array(44+pcm.length);ab.set(new Uint8Array(hd),0);ab.set(pcm,44);let bin='';for(let i=0;i<ab.length;i+=0x8000)bin+=String.fromCharCode.apply(null,ab.subarray(i,i+0x8000));return btoa(bin)
 }
 
+// iOS stops the microphone and audio when the app is left. A restart needs a tap (iOS rule), so reset everything cleanly and say so.
+function resetLive(msg){
+ busy=false;isSpeaking=false;speakId++;try{player.pause()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
+ unlocked=false;
+ if(hf)stopHF();
+ setOrb('idle');if(msg){showVoice(msg);add('s',msg)}
+}
+let hiddenAt=0;
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){hiddenAt=Date.now();dbg('app hidden');return}
+ dbg('app visible after '+Math.round((Date.now()-hiddenAt)/1000)+'s');
+ if(hf&&Date.now()-hiddenAt>1500)resetLive('অ্যাপ থেকে বেরিয়ে এসেছিলেন, তাই iPhone মাইক বন্ধ করে দিয়েছে। বড় বাটনে একবার ট্যাপ করলেই আবার শুনব।');
+});
+window.addEventListener('pageshow',e=>{if(e.persisted&&hf)resetLive('আবার শুরু করতে বড় বাটনে ট্যাপ করুন।')});
 // ---------- wiring
 $('mic').onclick=()=>{
  unlock();

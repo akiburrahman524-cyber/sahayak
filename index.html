@@ -81,7 +81,7 @@ small{color:#889}
  <label>আমার মনে রাখা তথ্য (প্রতি লাইনে একটি; নাম ও নম্বর যোগ করতে পারেন)</label>
  <textarea id="mem" placeholder="রাহিম: 01712345678"></textarea>
  <label>কণ্ঠের ধরন</label>
- <select id="vmode"><option value="free">বিনামূল্যে (Google বাংলা, না চললে iPhone ভয়েস)</option><option value="iphone">iPhone-এর নিজের বাংলা ভয়েস</option><option value="gemini">Gemini প্রিমিয়াম (কোটা শেষ হতে পারে)</option></select>
+ <select id="vmode"><option value="free">iPhone-এর নিজের বাংলা ভয়েস (বিনামূল্যে, সীমাহীন)</option><option value="gemini">Gemini প্রিমিয়াম (কোটা শেষ হতে পারে)</option></select>
  <label>Gemini কণ্ঠ (শুধু প্রিমিয়ামে)</label>
  <select id="voice"><option>Leda</option><option>Zephyr</option><option>Aoede</option><option>Kore</option><option>Callirrhoe</option></select>
  <label><input type="checkbox" id="speak" checked> উত্তর কথায় শোনাও</label>
@@ -92,7 +92,7 @@ small{color:#889}
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v18';
+const APP_VER='v19';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -440,10 +440,7 @@ async function speak(text){
  isSpeaking=true;
  try{
   setOrb('speaking');
-  if(mode==='iphone'){showVoice('কণ্ঠ: '+phoneVoiceNote());await phoneSpeak(clean);return}
-  if(mode==='free'){
-   const ok=await speakGT(clean,id);if(ok||id!==speakId)return;
-   showVoice('Google ভয়েস চলেনি, '+phoneVoiceNote());dbg('google voice failed, using iphone voice');await phoneSpeak(clean);return}
+  if(mode!=='gemini'){showVoice('কণ্ঠ: '+phoneVoiceNote());await phoneSpeak(clean);return}
   // premium: Gemini voice (quota limited), one voice per reply
   const sents=splitSent(clean);const chunks=[];let cur='';
   for(const x of sents){if(cur&&(cur+' '+x).length>280){chunks.push(cur);cur=x}else cur=cur?cur+' '+x:x}
@@ -456,7 +453,7 @@ async function speak(text){
    if(i+1<chunks.length)next=fetchClip(chunks[i+1]);
    setOrb('speaking');
    if(clip){showVoice('কণ্ঠ: Gemini '+curVoice());const pr=await playClip(clip,id);if(pr==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। 🔊 বাটনে ট্যাপ করুন।');replayCard(clean);break}if(pr==='error'){showVoice('অডিও চালাতে সমস্যা হয়েছে (ডায়াগনস্টিক দেখুন)');break}}
-   else if(i===0){showVoice('Gemini কণ্ঠ চলেনি ('+(ttsWhy||'কোটা শেষ')+'), বিনামূল্যের ভয়েস ব্যবহার হচ্ছে');const ok=await speakGT(clean,id);if(!ok&&id===speakId)await phoneSpeak(clean);break}
+   else if(i===0){showVoice('Gemini কণ্ঠ চলেনি ('+(ttsWhy||'কোটা শেষ')+'), '+phoneVoiceNote());if(id===speakId)await phoneSpeak(clean);break}
    else{showVoice('বাকিটা পড়া যায়নি: '+(ttsWhy||'কোটা শেষ'));break}
    if(id!==speakId)return;
   }

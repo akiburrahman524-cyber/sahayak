@@ -86,13 +86,13 @@ small{color:#889}
  <select id="voice"><option>Leda</option><option>Zephyr</option><option>Aoede</option><option>Kore</option><option>Callirrhoe</option></select>
  <label><input type="checkbox" id="speak" checked> উত্তর কথায় শোনাও</label>
  <label><input type="checkbox" id="wake"> হ্যান্ডস-ফ্রিতে শুধু নাম ধরে ডাকলে সাড়া দাও ("মায়া")</label>
- <button class="g" id="vtest" style="margin-top:8px">🔊 ভয়েস টেস্ট</button> <button class="g" id="diag" style="margin-top:8px">ডায়াগনস্টিক দেখুন</button>
+ <button class="g" id="vtest" style="margin-top:8px">🔊 ভয়েস টেস্ট</button> <button class="g" id="vlist" style="margin-top:8px">iPhone ভয়েস তালিকা</button> <button class="g" id="diag" style="margin-top:8px">ডায়াগনস্টিক দেখুন</button>
  <div class="b"><button class="g" id="clr">চ্যাট মুছুন</button><button id="save">সেভ</button></div>
 </dialog>
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v19';
+const APP_VER='v20';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -405,14 +405,19 @@ function playClip(url,id){
   player.onerror=()=>{dbg('audio error code '+(player.error&&player.error.code)+' '+(player.error&&player.error.message||'').slice(0,60));d('error')};try{player.referrerPolicy='no-referrer'}catch(e){}player.src=url;player.volume=1;player.muted=false;
   player.play().then(()=>dbg('audio playing')).catch(e=>{dbg('play fail '+e.name+' '+e.message);d(e.name==='NotAllowedError'?'blocked':'error')});setTimeout(()=>d('timeout'),60000)});
 }
+const isBn=v=>/^(bn|ben)/i.test((v.lang||'').replace('_','-'))||/bengali|bangla|বাংলা|bangladesh/i.test(v.name||'');
+const isHi=v=>/^hi/i.test((v.lang||'').replace('_','-'))||/hindi/i.test(v.name||'');
 function pickPhoneVoice(){
  const vs=speechSynthesis.getVoices();
- const bn=vs.filter(v=>/^bn/i.test(v.lang)),hi=vs.filter(v=>/^hi/i.test(v.lang));
- const fem=/piya|lekha|veena|kalpana|neha|priya|female|aditi|heera/i,male=/rishi|hemant|male|prabhat|ravi/i;
- const pool=[...bn,...hi];
- return pool.find(v=>fem.test(v.name))||pool.find(v=>!male.test(v.name))||pool[0]||null;
+ const bn=vs.filter(isBn),hi=vs.filter(isHi);
+ const fem=/piya|lekha|veena|kalpana|neha|priya|female|aditi|heera|tanishaa/i,male=/rishi|hemant|male|prabhat|ravi/i;
+ const rank=v=>(/premium|enhanced|siri/i.test(v.name+' '+(v.voiceURI||''))?2:0)+(fem.test(v.name)?1:0)-(male.test(v.name)?3:0);
+ const pool=bn.length?bn:hi;
+ return pool.slice().sort((x,y)=>rank(y)-rank(x))[0]||null;
 }
-function femalePhoneVoice(){const vs=speechSynthesis.getVoices();return vs.find(v=>/^(bn|hi)/i.test(v.lang)&&/piya|lekha|veena|kalpana|neha|priya|female|aditi|heera/i.test(v.name))||null}
+function voiceDump(){const vs=speechSynthesis.getVoices();return vs.length+' voices: '+vs.map(v=>v.name+'['+v.lang+']').join(', ')}
+function waitVoices(ms){return new Promise(res=>{if(speechSynthesis.getVoices().length)return res();let d=false;const f=()=>{if(d)return;d=true;res()};speechSynthesis.addEventListener('voiceschanged',f,{once:true});setTimeout(f,ms)})}
+function femalePhoneVoice(){return pickPhoneVoice()}
 function phoneSpeak(s){
  return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(s);const v=pickPhoneVoice();
   if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0980-\u09FF]/.test(s)?'bn-BD':'en-US';
@@ -431,7 +436,8 @@ async function speakGT(text,id){
  return ok}
 function replayCard(t){const c=document.createElement('div');c.className='card';c.appendChild(btn('🔊 শুনুন',()=>{unlock();speak(t)}));$('log').appendChild(c);$('log').scrollTop=1e9}
 function showVoice(t){dbg(t);const e=$('vline');if(e)e.textContent=t}
-function phoneVoiceNote(){const v=pickPhoneVoice();return v?('iPhone: '+v.name+' ('+v.lang+')'):'iPhone ভয়েস (বাংলা ভয়েস পাওয়া যায়নি)'}
+async function phoneVoiceNoteAsync(){await waitVoices(1500);const v=pickPhoneVoice();dbg('voices: '+voiceDump().slice(0,600));return v?('iPhone: '+v.name+' ('+v.lang+')'):('iPhone ভয়েস (বাংলা পাওয়া যায়নি; '+speechSynthesis.getVoices().length+'টি ভয়েস দেখা যাচ্ছে)')}
+function phoneVoiceNote(){const v=pickPhoneVoice();return v?('iPhone: '+v.name+' ('+v.lang+')'):('iPhone ভয়েস (বাংলা পাওয়া যায়নি; '+speechSynthesis.getVoices().length+'টি ভয়েস দেখা যাচ্ছে)')}
 async function speak(text){
  if(!LS.get('speak',true))return;
  const id=++speakId;
@@ -440,7 +446,7 @@ async function speak(text){
  isSpeaking=true;
  try{
   setOrb('speaking');
-  if(mode!=='gemini'){showVoice('কণ্ঠ: '+phoneVoiceNote());await phoneSpeak(clean);return}
+  if(mode!=='gemini'){showVoice('কণ্ঠ: '+await phoneVoiceNoteAsync());await phoneSpeak(clean);return}
   // premium: Gemini voice (quota limited), one voice per reply
   const sents=splitSent(clean);const chunks=[];let cur='';
   for(const x of sents){if(cur&&(cur+' '+x).length>280){chunks.push(cur);cur=x}else cur=cur?cur+' '+x:x}
@@ -585,6 +591,7 @@ $('mic').onclick=()=>{
 $('end').onclick=stopHF;
 $('mutebtn').onclick=()=>{if(!hf)return;hf.muted=!hf.muted;hf.stream.getAudioTracks().forEach(t=>t.enabled=!hf.muted);if(hf.muted){hf.speaking=false;hf.buf=[];hf.pre=[];hf.ring=[]}restOrb()};
 $('vtest').onclick=()=>{$('set').close();unlock();const t0=Date.now();add('a','হ্যালো, আমি মায়া। আমার কণ্ঠ শুনতে পাচ্ছেন?');speak('হ্যালো, আমি মায়া। আমার কণ্ঠ শুনতে পাচ্ছেন?').then(()=>{setTimeout(()=>add('s','টেস্ট শেষ ('+((Date.now()-t0)/1000).toFixed(1)+'s)। নিচের লাইনে কণ্ঠের অবস্থা দেখুন।'),50)})};
+$('vlist').onclick=async()=>{$('set').close();await waitVoices(1500);const vs=speechSynthesis.getVoices();card('iPhone ভয়েস তালিকা ('+vs.length+')',vs.map(v=>v.name+' — '+v.lang).join('\n')||'(কিছুই নেই)',[])};
 $('diag').onclick=()=>{$('set').close();card('ডায়াগনস্টিক '+APP_VER,DBG.join('\n')||'(কিছু নেই)',[btn('কপি',async()=>{try{await navigator.clipboard.writeText(DBG.join('\n'))}catch(e){}})])};
 const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
 $('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};

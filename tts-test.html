@@ -63,7 +63,7 @@ function play(){
 $('play').onclick=play;
 $('go').onclick=async()=>{
  $('go').disabled=true;
- try{ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume()}catch(e){}
+ try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
  try{
   L('ডিভাইস: '+navigator.userAgent.slice(0,90));
   await ready();wave=await synth($('t').value);

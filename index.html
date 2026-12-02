@@ -80,7 +80,9 @@ small{color:#889}
  <input type="text" id="uname" placeholder="যেমন: আকিবুর">
  <label>আমার মনে রাখা তথ্য (প্রতি লাইনে একটি; নাম ও নম্বর যোগ করতে পারেন)</label>
  <textarea id="mem" placeholder="রাহিম: 01712345678"></textarea>
- <label>মায়ার কণ্ঠ (Gemini)</label>
+ <label>কণ্ঠের ধরন</label>
+ <select id="vmode"><option value="free">বিনামূল্যে (Google বাংলা, না চললে iPhone ভয়েস)</option><option value="iphone">iPhone-এর নিজের বাংলা ভয়েস</option><option value="gemini">Gemini প্রিমিয়াম (কোটা শেষ হতে পারে)</option></select>
+ <label>Gemini কণ্ঠ (শুধু প্রিমিয়ামে)</label>
  <select id="voice"><option>Leda</option><option>Zephyr</option><option>Aoede</option><option>Kore</option><option>Callirrhoe</option></select>
  <label><input type="checkbox" id="speak" checked> উত্তর কথায় শোনাও</label>
  <label><input type="checkbox" id="wake"> হ্যান্ডস-ফ্রিতে শুধু নাম ধরে ডাকলে সাড়া দাও ("মায়া")</label>
@@ -90,7 +92,7 @@ small{color:#889}
 
 <script>
 const $=id=>document.getElementById(id);
-const APP_VER='v17';
+const APP_VER='v18';
 const DBG=[];function dbg(m){const t=new Date().toLocaleTimeString('en-GB');DBG.push(t+' '+m);if(DBG.length>60)DBG.shift()}
 const LS0=null;const LS={get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
 if(localStorage.getItem('wake11')==null){localStorage.setItem('wake11','1');localStorage.setItem('wake','false')}
@@ -400,7 +402,7 @@ async function ttsClip(s){const __t0=Date.now();
 function playClip(url,id){
  return new Promise(res=>{let f=false;const d=r=>{if(f)return;f=true;res(r||'ok')};
   player.onended=()=>d('ok');player.onpause=()=>{dbg('audio paused (interrupted)');setTimeout(()=>{if(player.paused&&!f){player.play().catch(()=>d('blocked'))}},300)};
-  player.onerror=()=>{dbg('audio error');d('error')};player.src=url;player.volume=1;player.muted=false;
+  player.onerror=()=>{dbg('audio error code '+(player.error&&player.error.code)+' '+(player.error&&player.error.message||'').slice(0,60));d('error')};try{player.referrerPolicy='no-referrer'}catch(e){}player.src=url;player.volume=1;player.muted=false;
   player.play().then(()=>dbg('audio playing')).catch(e=>{dbg('play fail '+e.name+' '+e.message);d(e.name==='NotAllowedError'?'blocked':'error')});setTimeout(()=>d('timeout'),60000)});
 }
 function pickPhoneVoice(){
@@ -414,42 +416,47 @@ function femalePhoneVoice(){const vs=speechSynthesis.getVoices();return vs.find(
 function phoneSpeak(s){
  return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(s);const v=pickPhoneVoice();
   if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0980-\u09FF]/.test(s)?'bn-BD':'en-US';
-  u.pitch=1.15;u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,30000)}catch(e){res()}});
+  u.pitch=1.08;u.onend=res;u.onerror=res;speechSynthesis.speak(u);setTimeout(res,30000)}catch(e){res()}});
 }
 function gtParts(t,max){const out=[];let cur='';for(const x of splitSent(t)){let y=x;while(y.length>max){const cut=y.lastIndexOf(' ',max)>40?y.lastIndexOf(' ',max):max;if(cur){out.push(cur);cur=''}out.push(y.slice(0,cut));y=y.slice(cut).trim()}
  if(cur&&(cur+' '+y).length>max){out.push(cur);cur=y}else cur=cur?cur+' '+y:y}if(cur)out.push(cur);return out}
-function gtUrl(q){return 'https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl='+(/[\u0980-\u09FF]/.test(q)?'bn':'en')+'&q='+encodeURIComponent(q)}
+let gtClient='gtx';
+function gtUrl(q){return 'https://translate.googleapis.com/translate_tts?ie=UTF-8&client='+gtClient+'&tl='+(/[\u0980-\u09FF]/.test(q)?'bn':'en')+'&q='+encodeURIComponent(q)}
 async function speakGT(text,id){
  // free Google Translate voice: one fixed female voice, no key. Unofficial endpoint, may be limited.
  const parts=gtParts(text,170).slice(0,8);let ok=false;
  for(const q of parts){if(id!==speakId)return ok;setOrb('speaking');showVoice('কণ্ঠ: Google বাংলা (ব্যাকআপ, ফ্রি)');
-  const r=await playClip(gtUrl(q),id);if(r==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। 🔊 বাটনে ট্যাপ করুন।');replayCard(text);return true}
+  let r=await playClip(gtUrl(q),id);if(r==='error'&&!ok){gtClient=gtClient==='gtx'?'tw-ob':'gtx';dbg('retry google voice with client '+gtClient);r=await playClip(gtUrl(q),id)}if(r==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। 🔊 বাটনে ট্যাপ করুন।');replayCard(text);return true}
   if(r!=='ok'){return ok}ok=true}
  return ok}
 function replayCard(t){const c=document.createElement('div');c.className='card';c.appendChild(btn('🔊 শুনুন',()=>{unlock();speak(t)}));$('log').appendChild(c);$('log').scrollTop=1e9}
 function showVoice(t){dbg(t);const e=$('vline');if(e)e.textContent=t}
+function phoneVoiceNote(){const v=pickPhoneVoice();return v?('iPhone: '+v.name+' ('+v.lang+')'):'iPhone ভয়েস (বাংলা ভয়েস পাওয়া যায়নি)'}
 async function speak(text){
  if(!LS.get('speak',true))return;
  const id=++speakId;
- const sents=splitSent(text.replace(/[*_#`]/g,''));
- // chunks of up to ~280 chars, max 5 (longer stories/poems)
- const chunks=[];let cur='';
- for(const x of sents){if(cur&&(cur+' '+x).length>280){chunks.push(cur);cur=x}else cur=cur?cur+' '+x:x}
- if(cur)chunks.push(cur);
- chunks.length=Math.min(chunks.length,5);
+ const clean=text.replace(/[*_#`]/g,'');
+ const mode=LS.get('vmode','free');
  isSpeaking=true;
- let ttsWhy='';
- const fetchClip=async c=>{for(let t=0;t<2;t++){try{return await ttsClip(c)}catch(e){ttsWhy=(e.message||'').slice(0,140);dbg('tts fail '+ttsWhy);if(id!==speakId||e.quota)return null;await new Promise(r=>setTimeout(r,1200))}}return null};
  try{
-  // ONE voice per reply: Gemini voice for every chunk, or (if the first fails) the phone voice for the WHOLE reply. A later failure stops speaking; voices are never mixed.
+  setOrb('speaking');
+  if(mode==='iphone'){showVoice('কণ্ঠ: '+phoneVoiceNote());await phoneSpeak(clean);return}
+  if(mode==='free'){
+   const ok=await speakGT(clean,id);if(ok||id!==speakId)return;
+   showVoice('Google ভয়েস চলেনি, '+phoneVoiceNote());dbg('google voice failed, using iphone voice');await phoneSpeak(clean);return}
+  // premium: Gemini voice (quota limited), one voice per reply
+  const sents=splitSent(clean);const chunks=[];let cur='';
+  for(const x of sents){if(cur&&(cur+' '+x).length>280){chunks.push(cur);cur=x}else cur=cur?cur+' '+x:x}
+  if(cur)chunks.push(cur);chunks.length=Math.min(chunks.length,5);
+  let ttsWhy='';
+  const fetchClip=async c=>{for(let t=0;t<2;t++){try{return await ttsClip(c)}catch(e){ttsWhy=(e.message||'').slice(0,140);dbg('tts fail '+ttsWhy);if(id!==speakId||e.quota)return null;await new Promise(r=>setTimeout(r,1200))}}return null};
   let next=fetchClip(chunks[0]);
   for(let i=0;i<chunks.length;i++){
-   const clip=await next;
-   if(id!==speakId)return;
+   const clip=await next;if(id!==speakId)return;
    if(i+1<chunks.length)next=fetchClip(chunks[i+1]);
    setOrb('speaking');
-   if(clip){showVoice('কণ্ঠ: '+curVoice());const pr=await playClip(clip,id);if(pr==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। নিচের 🔊 বাটনে ট্যাপ করুন।');replayCard(chunks.join(' '));break}if(pr==='error'){showVoice('অডিও চালাতে সমস্যা হয়েছে (ডায়াগনস্টিক দেখুন)');break}}
-   else if(i===0){const gok=await speakGT(chunks.join(' '),id);if(gok){break}if(femalePhoneVoice()){showVoice('কণ্ঠ: ফোনের মেয়েলি ভয়েস (Gemini কোটা শেষ)');await phoneSpeak(chunks.join(' '))}else{showVoice('কথা বলা যায়নি: '+(ttsWhy||'Gemini কোটা শেষ')+'। লেখা দেখুন।');dbg('no female phone voice; silent')}break}
+   if(clip){showVoice('কণ্ঠ: Gemini '+curVoice());const pr=await playClip(clip,id);if(pr==='blocked'){showVoice('আইফোন নিজে থেকে অডিও চালাতে দেয়নি। 🔊 বাটনে ট্যাপ করুন।');replayCard(clean);break}if(pr==='error'){showVoice('অডিও চালাতে সমস্যা হয়েছে (ডায়াগনস্টিক দেখুন)');break}}
+   else if(i===0){showVoice('Gemini কণ্ঠ চলেনি ('+(ttsWhy||'কোটা শেষ')+'), বিনামূল্যের ভয়েস ব্যবহার হচ্ছে');const ok=await speakGT(clean,id);if(!ok&&id===speakId)await phoneSpeak(clean);break}
    else{showVoice('বাকিটা পড়া যায়নি: '+(ttsWhy||'কোটা শেষ'));break}
    if(id!==speakId)return;
   }
@@ -584,8 +591,8 @@ $('vtest').onclick=()=>{$('set').close();unlock();const t0=Date.now();add('a','�
 $('diag').onclick=()=>{$('set').close();card('ডায়াগনস্টিক '+APP_VER,DBG.join('\n')||'(কিছু নেই)',[btn('কপি',async()=>{try{await navigator.clipboard.writeText(DBG.join('\n'))}catch(e){}})])};
 const sendTxt=()=>{unlock();const t=$('txt').value.trim();if(!t)return;$('txt').value='';add('u',t);turn([{text:t}])};
 $('send').onclick=sendTxt;$('txt').onkeydown=e=>{if(e.key==='Enter')sendTxt()};
-$('gear').onclick=()=>{$('key').value=LS.get('key','');$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('okey','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('voice').value=curVoice();$('wake').checked=LS.get('wake',false);$('set').showModal()};
-$('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('gkey',$('gkey').value.trim());LS.set('okey',$('okey').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);LS.set('voice',$('voice').value);LS.set('wake',$('wake').checked);$('set').close()};
+$('gear').onclick=()=>{$('key').value=LS.get('key','');$('gkey').value=LS.get('gkey','');$('okey').value=LS.get('okey','');$('uname').value=LS.get('uname','');$('mem').value=LS.get('mem','');$('speak').checked=LS.get('speak',true);$('voice').value=curVoice();$('vmode').value=LS.get('vmode','free');$('wake').checked=LS.get('wake',false);$('set').showModal()};
+$('save').onclick=()=>{LS.set('key',$('key').value.trim());LS.set('gkey',$('gkey').value.trim());LS.set('okey',$('okey').value.trim());LS.set('uname',$('uname').value.trim());LS.set('mem',$('mem').value.trim());LS.set('speak',$('speak').checked);LS.set('voice',$('voice').value);LS.set('vmode',$('vmode').value);LS.set('wake',$('wake').checked);$('set').close()};
 $('clr').onclick=()=>{history=[];LS.set('hist',[]);$('log').innerHTML='';$('set').close();welcome()};
 function welcome(){
  add('a',LS.get('key','')?`আমি ${APP_NAME}। নিচের বড় বাটনে একবার ট্যাপ করুন, তারপর শুধু কথা বলুন। আমি নিজেই শুনব, উত্তর দেব, আবার শুনব। মিউট করতে বাটনে ট্যাপ করুন।`:'প্রথমে ⚙︎ সেটিংসে গিয়ে Gemini API key দিন (aistudio.google.com/apikey থেকে বিনামূল্যে পাওয়া যায়)।');

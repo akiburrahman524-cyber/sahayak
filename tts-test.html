@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bangla voice test</title>
+<style>
+body{margin:0;background:#0b1020;color:#e8ecff;font:16px -apple-system,system-ui,sans-serif;padding:16px 16px 40px}
+h1{font-size:20px;margin:4px 0 8px} p,small{color:#aab3d6;line-height:1.5}
+textarea{width:100%;box-sizing:border-box;height:90px;background:#18233a;color:#fff;border:1px solid #2b3a5c;border-radius:10px;padding:10px;font-size:17px}
+button{background:#6d5cff;color:#fff;border:0;border-radius:12px;padding:13px 18px;font-size:17px;margin:8px 8px 0 0}
+button:disabled{opacity:.5}
+#bar{height:8px;background:#18233a;border-radius:4px;overflow:hidden;margin:10px 0}#fill{height:100%;width:0;background:#2fbf9b}
+pre{background:#101a30;border-radius:10px;padding:10px;white-space:pre-wrap;font-size:13px;color:#cfe}
+</style></head><body>
+<h1>বাংলা ভয়েস টেস্ট (ফোনের ভেতরেই চলে)</h1>
+<p>Meta MMS বাংলা মডেল, প্রায় ১১৪ MB। একবার নামালে ফোনে জমা থাকে। কোনো কী বা খরচ নেই, সীমাহীন। এটা শুধু পরীক্ষা, Maya-র ভয়েস বদলায়নি। Wi-Fi ব্যবহার করুন।</p>
+<textarea id="t">হ্যালো, আমি মায়া। আপনি কেমন আছেন? আজ আপনাকে কীভাবে সাহায্য করতে পারি?</textarea>
+<div><button id="go">১. মডেল নামান ও বানান</button><button id="play" disabled>▶ শুনুন</button></div>
+<div id="bar"><div id="fill"></div></div>
+<pre id="log">অপেক্ষা…</pre>
+<small>লাইসেন্স: CC-BY-NC 4.0 (শুধু অ-বাণিজ্যিক ব্যবহার)। মডেল: facebook/mms-tts-ben, ONNX: naklitechie/mms-tts-bn-ONNX। রানটাইম: onnxruntime-web।</small>
+<script>
+const $=id=>document.getElementById(id);const L=m=>{$('log').textContent+='\n'+m;console.log(m)};
+const MODEL='https://huggingface.co/naklitechie/mms-tts-bn-ONNX/resolve/main/model.onnx';
+const VOCAB='https://huggingface.co/naklitechie/mms-tts-bn-ONNX/resolve/main/vocab.json';
+const ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+let wave=null,ctx=null,session=null,voc=null;
+const T0=performance.now();const el=()=>((performance.now()-T0)/1000).toFixed(1)+'s';
+window.RESULT={};
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('script '+src));document.head.appendChild(s)})}
+async function fetchModel(){
+ const cache=('caches' in window)?await caches.open('mms-bn-v1'):null;
+ if(cache){const hit=await cache.match(MODEL);if(hit){L('মডেল ফোনের জমা থেকে নিলাম');const b=await hit.arrayBuffer();RESULT.cached=true;return b}}
+ const t=performance.now();const r=await fetch(MODEL);if(!r.ok)throw new Error('download '+r.status);
+ const total=+r.headers.get('content-length')||114314259;const rd=r.body.getReader();const chunks=[];let got=0;
+ for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;$('fill').style.width=Math.min(100,got/total*100)+'%';$('go').textContent='নামছে '+Math.round(got/1e6)+'/'+Math.round(total/1e6)+' MB'}
+ const buf=new Uint8Array(got);let o=0;for(const c of chunks){buf.set(c,o);o+=c.length}
+ RESULT.downloadSec=(performance.now()-t)/1000;L('নামানো হয়েছে: '+Math.round(got/1e6)+' MB, '+RESULT.downloadSec.toFixed(1)+'s');
+ if(cache){try{await cache.put(MODEL,new Response(buf.buffer,{headers:{'content-type':'application/octet-stream'}}));L('ফোনে জমা রাখলাম')}catch(e){L('জমা রাখা যায়নি: '+e.name)}}
+ return buf.buffer;
+}
+async function ready(){
+ if(session)return;
+ L('রানটাইম লোড হচ্ছে…');await loadScript(ORT+'ort.min.js');
+ ort.env.wasm.wasmPaths=ORT;ort.env.wasm.numThreads=1;ort.env.wasm.simd=true;
+ voc=await (await fetch(VOCAB)).json();
+ const buf=await fetchModel();
+ const t=performance.now();L('মডেল চালু হচ্ছে… ('+el()+')');
+ session=await ort.InferenceSession.create(buf,{executionProviders:['wasm'],graphOptimizationLevel:'basic'});
+ RESULT.sessionSec=(performance.now()-t)/1000;L('মডেল চালু: '+RESULT.sessionSec.toFixed(1)+'s');
+}
+function tokens(text){const ids=[0];for(const ch of text.normalize('NFC')){const v=voc[ch];if(v!==undefined){ids.push(v,0)}}return ids}
+async function synth(text){
+ const ids=tokens(text);if(ids.length<3)throw new Error('বাংলা লেখা দিন');
+ const ii=new ort.Tensor('int64',BigInt64Array.from(ids.map(BigInt)),[1,ids.length]);
+ const am=new ort.Tensor('int64',BigInt64Array.from(ids.map(()=>1n)),[1,ids.length]);
+ const t=performance.now();const r=await session.run({input_ids:ii,attention_mask:am});
+ const w=r.waveform.data;RESULT.runSec=(performance.now()-t)/1000;RESULT.audioSec=w.length/16000;
+ L('বানাতে লাগল '+RESULT.runSec.toFixed(1)+'s, অডিও '+RESULT.audioSec.toFixed(1)+'s');return Float32Array.from(w);
+}
+function play(){
+ if(!wave)return;try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+ const b=ctx.createBuffer(1,wave.length,16000);b.copyToChannel(wave,0);const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start();L('বাজছে…')}catch(e){L('বাজানো যায়নি: '+e.message)}
+}
+$('play').onclick=play;
+$('go').onclick=async()=>{
+ $('go').disabled=true;
+ try{ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume()}catch(e){}
+ try{
+  L('ডিভাইস: '+navigator.userAgent.slice(0,90));
+  await ready();wave=await synth($('t').value);
+  if(performance.memory)L('JS মেমরি: '+Math.round(performance.memory.usedJSHeapSize/1e6)+' MB');
+  $('play').disabled=false;$('go').textContent='আবার বানান';play();
+  L('শেষ। যদি আওয়াজ না আসে ▶ শুনুন চাপুন।');RESULT.ok=true;
+ }catch(e){L('সমস্যা: '+(e.message||e));RESULT.err=String(e.message||e)}
+ $('go').disabled=false;
+};
+</script></body></html>
